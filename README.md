@@ -649,24 +649,27 @@ hop energy  :                      0.0000 µJ
 The measured `mean hop` confirms it: 5.42 for the pure-r=0 placement, 5.39 for the
 two-layer optimum — slightly *lower*, not higher.
 
-**The absolute saving is the same in all four weight/delay placements**, because it
-depends only on how many connections are absorbed (14.43 % of `rec_ops`), not on
-where the weights or the table live. What changes is the denominator, so the
-percentage differs by a factor of four:
+**Only the `d_sram` placements are reported.** The delay table is 393,216 bit;
+it cannot be held outside memory, so a "delays resident" configuration is not a
+meaningful alternative — there is nothing to save if the table was never in
+SRAM to begin with. Study 1's `d_res` column exists for comparison with the
+other temporal state, not as a deployable option for this table.
+
+The absolute saving is the same in both `d_sram` placements, because it depends
+only on how many connections are absorbed (14.43 % of `rec_ops`), not on where
+the weights live. What changes is the denominator:
 
 | placement | before (µJ) | after (µJ) | change (µJ) | change (%) |
 |---|---|---|---|---|
-| weights resident, delays resident | 16.9713 | 13.5016 | −3.4697 | **−20.44 %** |
 | weights resident, delays in SRAM | 31.2534 | 27.7837 | −3.4697 | **−11.10 %** |
-| weights in SRAM, delays resident | 55.0933 | 51.6236 | −3.4697 | **−6.30 %** |
 | weights in SRAM, delays in SRAM | 69.3753 | 65.9057 | −3.4697 | **−5.00 %** |
 
-The `w_res / d_res` case is the one the study reports as its headline energy number
-because it is the least dominated by weight-read and leakage terms; the other three
-are shown so the result is not read as a claim about one particular placement. The
-same table structure appears in Study 1, so the two studies are directly
-comparable: there the delay model's temporal-state share ranges from 78.0 % (`d_res`)
-to 88.0 % (`d_sram`) under `w_res`.
+The headline energy number is the `w_res / d_sram` row: weights resident is the
+configuration Study 1 uses for its criteria tables, and it is the row where the
+delay table dominates — 88.0 % of the inference energy is temporal state, so
+this is the case the optimisation is meant to address. The `w_sram / d_sram`
+row is included so the result is not read as a claim about one particular
+weight placement.
 
 ### 9.3 Absorption by delay length
 
