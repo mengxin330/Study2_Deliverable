@@ -1,0 +1,12 @@
+{
+  "run": "/content/exp_full",
+  "ckpt": "best.pth",
+  "device": "cuda",
+  "params": 239124,
+  "sigma": [
+    0.098884
+  ],
+  "n_epochs": 10,
+  "acc_checkpoint": 90.87719298245614,
+  "loss_checkpoint": 0.2819293603930865
+}

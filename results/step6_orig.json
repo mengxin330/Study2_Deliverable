@@ -1,0 +1,11 @@
+{
+  "mode": "orig",
+  "stem": null,
+  "k": 3,
+  "changed_entries": 0,
+  "n_samples": 200,
+  "acc_percent": 34.0,
+  "baseline_percent": 84.3,
+  "delta_points": -50.3,
+  "within_tolerance": false
+}

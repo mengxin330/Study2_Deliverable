@@ -1,0 +1,16 @@
+{
+  "mode": "mix",
+  "acc_orig": 90.42397660818715,
+  "loss_orig": 0.2863018574165548,
+  "expected": 90.8772,
+  "delta": -0.4532233918128554,
+  "sigma": [
+    0.098884
+  ],
+  "n_epochs": 10,
+  "rounded": false,
+  "acc_realised": 90.29239766081874,
+  "loss_realised": 0.2857691240001658,
+  "delta_vs_orig": -0.13157894736841058,
+  "n_shifted": 36
+}

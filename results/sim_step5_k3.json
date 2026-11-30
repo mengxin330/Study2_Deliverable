@@ -1,0 +1,17 @@
+{
+  "n_messages": 11211,
+  "n_delivered": 11211,
+  "n_dropped": 0,
+  "sim_cycles": 2413,
+  "mean_cycles": 872.5432164838105,
+  "p50": 811.0,
+  "p95": 1931.0,
+  "p99": 2240.0,
+  "max_cycles": 2413.0,
+  "peak_occupancy_flits": 159,
+  "mean_ns": 436.27160824190526,
+  "p99_ns": 1120.0,
+  "max_ns": 1206.5,
+  "max_over_step": 8.617857142857143e-05,
+  "p99_over_step": 8e-05
+}

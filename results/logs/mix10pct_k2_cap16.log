@@ -1,0 +1,18 @@
+
+=== mix  k=2  cap=16/core ===
+  r=1 total      : 32,555
+  eligible          : 31,069  (= r0 28,378 + picked 2,691)
+  H* range          : 1..14
+  constructed       : 1,736 (5.6%)
+  restart 1: 3,982 ( 12.8%)  max load 14  cores 48  106.8s
+  restart 2: 3,996 ( 12.9%)  max load 16  cores 55  103.8s
+  restart 3: 3,987 ( 12.8%)  max load 16  cores 47  103.8s
+  restart 4: 3,972 ( 12.8%)  max load 16  cores 49   97.5s
+  restart 5: 3,962 ( 12.8%)  max load 14  cores 54   92.2s
+
+  absorbed 3,996 / 31,069 = 12.9% of eligible, 6.1% of all
+    r=0 exact       : 3,676 / 28,378
+    picked r=1 (+1): 320 / 2,691
+  bits saved 23,976 of 393,216
+  mean hop 6.356   cores 55/64  max load 16
+  saved -> placement_k2_mix10pct_cap16_retrained

@@ -1,0 +1,13 @@
+{
+  "stem": "placement_k3_absorb_mix_cap16",
+  "k": 3,
+  "changed_entries": 36,
+  "absorbed_total": 4162,
+  "absorbed_picked": 36,
+  "n_samples": 2264,
+  "acc_percent": 39.31095406360424,
+  "baseline_percent": 84.3,
+  "delta_points": -44.989045936395755,
+  "tolerance_points": 1.0,
+  "within_tolerance": false
+}

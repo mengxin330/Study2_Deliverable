@@ -1,0 +1,18 @@
+
+=== mix  k=3  cap=64/core ===
+  r=2 total      : 22,054
+  eligible          : 24,001  (= r0 21,799 + picked 2,202)
+  H* range          : 1..14
+  constructed       : 2,376 (9.9%)
+  restart 1: 4,354 ( 18.1%)  max load 16  cores 58  105.4s
+  restart 2: 4,306 ( 17.9%)  max load 13  cores 60  101.5s
+  restart 3: 4,308 ( 17.9%)  max load 18  cores 57   99.0s
+  restart 4: 4,342 ( 18.1%)  max load 14  cores 59   88.2s
+  restart 5: 4,349 ( 18.1%)  max load 12  cores 60   62.7s
+
+  absorbed 4,354 / 24,001 = 18.1% of eligible, 6.6% of all
+    r=0 exact       : 3,970 / 21,799
+    picked r=2 (+1): 384 / 2,202
+  bits saved 26,124 of 393,216
+  mean hop 5.422   cores 58/64  max load 16
+  saved -> placement_k3_mix10pct_cap64_retrained

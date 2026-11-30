@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Intermediate placement experiments, superseded by the _retrained set.
+# Kept locally for traceability; not part of the reported results.
+_archive_intermediate/
+
+# Training runs other than the one this study uses.
+# 结果/per_syn_T100_good/ is committed; the rest stay local.
+结果/*.zip
+结果/exp_full/
+结果/per_syn_T140_5ep/
+结果/per_syn_T50_5ep/
+结果/synaptic_h256_T100_sig10/
+结果/study1_h256_T50_T140_result/
+
+# Colab transfer bundles
+_delays.zip
+_placement_code.zip
+
+# OS
+.DS_Store
+Thumbs.db

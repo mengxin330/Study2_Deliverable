@@ -1,0 +1,13 @@
+{
+  "stem": "placement_k3_absorb_mix_cap16",
+  "k": 3,
+  "n_changed": 36,
+  "acc_orig": 38.94675925925927,
+  "loss_orig": 1.9105920261806912,
+  "acc_realised": 39.60423096707819,
+  "loss_realised": 1.9093697600894504,
+  "study1_baseline": 84.3,
+  "delta_vs_orig": 0.657471707818921,
+  "delta_vs_study1": -44.69576903292181,
+  "within_tolerance": true
+}

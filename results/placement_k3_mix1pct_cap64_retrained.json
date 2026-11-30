@@ -1,0 +1,23 @@
+{
+  "k": 3,
+  "cap": 64,
+  "frac": 0.01,
+  "iters": 1000000,
+  "restarts": 5,
+  "mode": "mix",
+  "eligible": 22020,
+  "n_r0": 21799,
+  "n_picked": 221,
+  "absorbed": 4113,
+  "absorbed_r0": 4065,
+  "absorbed_picked": 48,
+  "rate_of_eligible": 0.18678474114441418,
+  "rate_of_all": 0.0627593994140625,
+  "bits_saved": 24678,
+  "mean_hop": 5.423251589464123,
+  "cores_used": 60,
+  "max_load": 14,
+  "delays_source": "checkpoints/delay_T100/final_delays.npz",
+  "delay_max": 50,
+  "delay_mean": 20.385208129882812
+}
