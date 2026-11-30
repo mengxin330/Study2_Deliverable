@@ -1,4 +1,6 @@
-# Study 2 — README sections
+# Study 2 — Delay as Route
+
+**English** · [简体中文](README.zh.md)
 
 All numbers below are final and traceable to `results/mix_accuracy.json` and
 `results/placement_*.json`.
