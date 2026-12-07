@@ -24,3 +24,19 @@ _placement_code.zip
 # OS
 .DS_Store
 Thumbs.db
+
+# Results that are superseded or regenerable.
+#
+# The fourteen files suffixed __BAD_imm_model came from a wrong model of the
+# immediate packets (one step per hop). Section 6.4 of both READMEs explains
+# why they are void, and no README number is quoted from them, so the tracked
+# record is the explanation rather than the data.
+results/*_BAD_imm_model.json
+results/__README_bad_imm_model.txt
+
+# Superseded by the hold_steps_sim_* files.
+results/hold_storage.json
+results/hold_storage_per_port.json
+
+# Intermediate aggregation; the READMEs quote the underlying files instead.
+results/config_summary.json

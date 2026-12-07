@@ -261,17 +261,29 @@ is wrong) or it holds none of them (which breaks the hold packets).
 
 **Cost: 0 bit.**
 
-**A flit is 32 bit while the payload needs only 9 (8 for the source neuron id, 1 for
-the class), so that bit falls in an **unused** position. It does not widen the flit,
-so it adds nothing to buffer or link cost.**
+**Every packet, of either kind, carries three fields:**
 
 ```
-payload    8 bit   source neuron id
-class      1 bit
-unused    22 bit
+destination core   6 bit    64 cores on an 8x8, the router forwards on this
+source neuron id   8 bit    the target core needs it to pick the window row
+traffic class      1 bit    0 for baseline traffic, 0 or 1 under delay-as-route
+------------------------
+total             15 bit
+```
+
+**A flit is 32 bit, so the class bit sits among unused positions — it does not
+widen the flit, hence adds nothing to buffer or link cost.**
+
+```
+payload   15 bit
+padding   17 bit
 ------------------
 flit      32 bit
 ```
+
+**The baseline packet must carry the same class field (always 0)**, otherwise the
+two formats differ and a router cannot run them through one pipeline. So baseline,
+hold and immediate packets are all the same width.
 
 **"How many steps remain" does not have to ride in the packet.** Because `k` is a
 configuration constant (3), a router that knows "this is a hold packet" derives the
@@ -293,6 +305,19 @@ packet anyway, only in the router. **One bit plus a circular queue is cheaper.**
 **This study uses one traffic-class bit.** All storage in the accounting is priced
 at the 32-bit flit width, so that bit costs nothing (§10.9 discusses how
 conservative that width is).
+
+**A payload-utilisation point that must be stated: the payload is only 15 bit
+against a 32-bit flit.**
+
+**So 53 % of the flit width is padding.** That inflates hold storage by about 2.1×:
+the 726.7 kbit of §9.2 is priced at 32 bit, while 16 bit would give 363.4 kbit.
+
+**This is not a bookkeeping error but a *hardware width choice*.** A standard NoC
+uses a 32-bit flit to carry arbitrary messages, whereas the message here is "6-bit
+address + 8-bit source + 1-bit class". **So "narrow flit" is a viable improvement
+direction, but it needs the router to support a width other than 32 bit — outside
+this study's scope.** §9.5 gives the full projection and §10.9 lists it as a
+limitation.
 
 ---
 
@@ -992,7 +1017,7 @@ flag           always > 0   65.5 kbit
 |---|---|---|
 | **sparse table** | saves 186.1 kbit | CAM area per bit is 10–20× SRAM, so 207 kbit of CAM ≈ 2–4 Mbit of SRAM — dearer than the dense table |
 | **`k = 1`** (no wait per hop) | hold → 0 | requires `H = d`, and `d` reaches 50 steps; the 8×8 mesh's maximum Manhattan distance is 14 hops |
-| **narrow hold slot** (below) | large improvement, not to zero | needs a router that supports a non-32-bit flit |
+| **narrow flit** (below) | 726.7 → 363.4 kbit, net −428.9 kbit | still negative; and the 65.5 kbit flag does not shrink with flit width |
 
 **Net energy: positive only for the small configurations, and by under 1 %.**
 
@@ -1007,18 +1032,18 @@ cost   = extra hops × 3.5 pJ
 packets are a by-product of grouping by `(core, delay)`), so only the two-layer
 configurations cross zero.
 
-**Table 9.5 — narrow hold slot, a projection.** If the hold packet were 8 bit
-(carrying only the source neuron id) instead of a 32-bit flit:
+**Table 9.5 — narrow flit, a projection.** If the flit were 16 bit instead of 32
+(destination core 6 + source id 8 + class 1 = 15 bit, rounded to 16):
 
-| quantity | current (32 bit) | narrow (8 bit) |
+| quantity | current (32 bit) | narrow (16 bit) |
 |---|---|---|
-| hold storage (B basis) | 726.7 kbit | **181.7 kbit** |
-| net storage | −792.2 kbit | **−247.2 kbit** |
-| extra link energy | 1.461 µJ | **0.365 µJ** |
-| net energy | +0.266 µJ | **+1.362 µJ** |
+| hold storage (B basis) | 726.7 kbit | **363.4 kbit** |
+| net storage | −792.2 kbit | **−428.9 kbit** |
+| extra link energy | 1.461 µJ | **0.731 µJ** |
+| net energy | +0.266 µJ | **+0.996 µJ** |
 
-**Net storage stays negative, but the shortfall shrinks from 792 to 247 kbit; net
-energy rises to +1.36 µJ (4.2 % of total inference energy).**
+**Net storage stays negative, but the shortfall shrinks from 792 to 429 kbit; net
+energy rises to +1.00 µJ (3.1 % of total inference energy).**
 
 **So "narrow flit" is the only direction that improves both numbers at once** — but
 it requires the router to support a flit width other than 32 bit, which is a design
@@ -1146,14 +1171,15 @@ Multicast, adaptive routing, router arbitration energy, hold-slot control logic,
 and the area cost of the hold slots are all absent from the accounting. Each would
 add to the cost side and none is quantified here.
 
-### 10.9 Every packet is costed as a 32-bit flit
+### 10.9 Every packet is costed as a 32-bit flit (the payload is 15 bit)
 
-**A hold packet and an immediate packet actually need only 8 bit (the source neuron
-id), but this study prices everything at the 32-bit flit width.**
+**A packet has to carry the destination core (6 bit, 64 cores on an 8×8), the source
+neuron id (8 bit), and the traffic class (1 bit) — 15 bit in total. This study
+prices everything at the 32-bit flit width.**
 
-**So hold storage and link energy are both overestimated by roughly 4×. §9.5's
+**So hold storage and link energy are both overestimated by about 2.1×. §9.5's
 narrow-flit projection gives the corrected magnitudes: net storage moves from −792
-to −247 kbit and net energy from +0.27 to +1.36 µJ.**
+to −429 kbit and net energy from +0.27 to +1.00 µJ.**
 
 **Realising that improvement requires the router to support a flit width other than
 32 bit — an independent design change, outside this study's scope.**
