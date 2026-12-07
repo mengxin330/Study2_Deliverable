@@ -21,8 +21,23 @@ k · H_ij  =  d_ij
 ```
 
 **Claim.** On an 8×8 mesh with `k = 3`, a placement exists that absorbs **9,414
-of 65,536** delay-table entries (**14.36 %**, 56,484 bit) while the test accuracy
-changes by **+0.51 pt**, with queueing jitter **2.67 × 10⁻⁴** of one time step.
+of 65,536** delay-table entries (**14.36 %**). Under the reporting formula the
+reviewer asked for, the three net results are:
+
+| Quantity | Value | Why |
+|---|---|---|
+| **Net storage** | **−792.2 kbit** | Deleting scattered entries from a dense table does not shrink the SRAM, so the table saving is 0; hold slots and the flag are both net additions |
+| **Net energy** | **+0.266 µJ** | **0.8 %** of the 32.3612 µJ baseline; only one window read disappears, and the extra hops eat it |
+| **Accuracy** | **+0.72 pt** | of which **+0.28 is the network's general tolerance** to a 1–2 step shift (random control), so the placement itself contributes **+0.44** |
+
+**None of these three supports the original narrative** ("saves 14.36 % of
+storage, 11.10 % of energy"). That narrative rested on one wrong premise:
+**removing 14 % of scattered entries from a dense table does not make the memory
+smaller.** The sections below are rewritten on that corrected premise.
+
+**Timing cost** (all five configurations, 2,264 samples, `cap = 640` flit/core):
+hold packets on time 97.55 %, p99 = 2 steps, max = 14; immediate packets on time
+95.27 %, p99 = 7 steps. 20 of 64 cores sit at capacity during their peak step.
 
 ---
 
@@ -39,6 +54,21 @@ is `trainer.test` with batch averaging: 57 batches over 2,264 samples, `time_ste
 
 The 1.0 pt budget is the threshold recommended in the Study 2 guidelines and is
 adopted unchanged.
+
+**Why this baseline is 90.4240 % and not 90.8772 %.** Study 1 reports
+90.8772 % for `per_syn_T100_good`, the figure recorded in that run's
+`final_test.json` on a Colab T4. Study 2 reports 90.4240 % for the same
+`best.pth`, evaluated on local CPU through `trainer.test` with identical
+settings — same 57 batches, same 2,264 samples, same batch-averaged accounting.
+The 0.45 pt gap is device-level floating-point accumulation. This is a LIF
+network, so a membrane potential that crosses threshold fractionally earlier on
+one device shifts that spike by a whole time step, and a few such shifts move
+the accuracy. It is not a different checkpoint, split, or metric.
+
+**Study 2 uses the CPU value throughout**, because every accuracy measurement
+here — the baseline, all 85 placements, and the verification instrument — runs on
+CPU. A baseline taken from a different device would fold that device difference
+into every reported delta.
 
 ### 2.2 What one point means at this test-set size
 
@@ -122,11 +152,19 @@ d_io               from the delay table      (one read)
 The two are independent. The window is indexed by `(neuron, time)`, the table by
 `(neuron, neuron)`.
 
-### 3.3 Consequence: there is no buffer to save
+### 3.3 Consequence: the baseline has no buffer to reclaim, but the new mechanism creates one
 
 Because the baseline holds no packet, **there is no per-connection buffer whose
-removal could be counted as a saving.** The primary result is therefore
-*delay-table entries only*.
+removal could be counted as a saving.**
+
+**That statement holds for the baseline only.** The hold slot of delay-as-route
+*is* a real buffer — a packet sits in it for `k = 3` steps. The baseline has no
+such structure, so in the accounting it is a **net addition**, not something
+"excluded in both directions" (§9.2 counts it).
+
+**An earlier version of this section claimed router buffers are excluded in both
+directions. That was wrong**: it confused "the baseline has no reclaimable
+buffer" with "the new mechanism creates no buffer."
 
 The spike window is retained in full, for two reasons:
 
@@ -135,12 +173,6 @@ The spike window is retained in full, for two reasons:
 2. a connection that **is** absorbed still needs the window for its non-recurrent
    inputs — the absorbed path supplies the *recurrent* delay, not the feedforward
    one.
-
-Route-based delay additionally requires hold slots inside the routers. Those are
-part of the NoC and are **not** general-purpose storage: a hold slot can only
-hold a packet that is already in flight, so reclaiming it does not free memory
-for anything else. Router buffers are therefore excluded from the accounting in
-both directions — they are neither a saving nor a cost against the delay table.
 
 ---
 
@@ -209,6 +241,58 @@ the integer `k·H*`, so the original fractional part is discarded.
 Measured consequence: the displacement of a "plus-one-step" connection is not
 `+1.0` but ranges over **+0.50 … +1.49** (mean +0.985), because the model held a
 fractional value while the realisation is an integer.
+
+### 4.5 How a router knows which packets to hold (traffic class)
+
+**The reviewer's observation:** `k` is the same for all packets (3), so a router
+seeing "a packet" cannot tell from the delay parameter whether it should wait three
+steps or forward immediately.
+
+**If the router cannot tell, it can only treat them alike** — either it holds the
+immediate packets too (which turns baseline traffic into delay-routed traffic, and
+is wrong) or it holds none of them (which breaks the hold packets).
+
+**Solution: one traffic-class bit per packet.**
+
+```
+0 = forward immediately (immediate packet)
+1 = hold for k steps   (hold packet)
+```
+
+**Cost: 0 bit.**
+
+**A flit is 32 bit while the payload needs only 9 (8 for the source neuron id, 1 for
+the class), so that bit falls in an **unused** position. It does not widen the flit,
+so it adds nothing to buffer or link cost.**
+
+```
+payload    8 bit   source neuron id
+class      1 bit
+unused    22 bit
+------------------
+flit      32 bit
+```
+
+**"How many steps remain" does not have to ride in the packet.** Because `k` is a
+configuration constant (3), a router that knows "this is a hold packet" derives the
+release step as entry step + 3. A three-stage circular queue implements that in
+hardware, and the queue position itself encodes the remaining count — **zero extra
+cost**.
+
+**The alternative the reviewer also allowed: partition by VC.**
+
+**Give VC 0–7 to immediate packets and VC 8–15 to hold packets; the router decides
+from the ingress VC. Also 0 bit, but each kind gets half the VCs, reducing
+concurrency.**
+
+**Why not two bits encoding "steps remaining":** that needs a 2-bit counter per
+occupied slot inside the router (hold storage +6.3 %), and once a flit enters a
+router its contents cannot be rewritten, so "steps remaining" cannot live in the
+packet anyway, only in the router. **One bit plus a circular queue is cheaper.**
+
+**This study uses one traffic-class bit.** All storage in the accounting is priced
+at the 32-bit flit width, so that bit costs nothing (§10.9 discusses how
+conservative that width is).
 
 ---
 
@@ -394,176 +478,265 @@ cost 45 more placements for no change in the conclusion.
 
 ---
 
-## 6. NoC simulation: queueing jitter cannot move a spike across a slot
+## 6. NoC simulation: hold slots queue up once a core fills
 
-The absorbed path relies on a packet arriving **inside the time step it was
-designed for**. One time step at `T = 100` is 14 ms. A hop is a few nanoseconds.
-The question is therefore not whether queueing exists, but whether it is anywhere
-near a slot.
+**This section was rewritten in December 2025.** The earlier version simulated one
+time step of `double 100 %`, let only the absorbed packets into the network, and
+concluded that "jitter is three orders of magnitude below a slot". That conclusion
+does not survive **two kinds of packet competing for the same buffer** — see §6.4
+for the correction history.
 
-### 6.1 Setup
+### 6.1 Model
 
-The busiest time step of the `double 100 %` placement was simulated with the
-cycle-level IQ-router model (`net_iq/iq_sim.py`, 5 ports × 16 VCs × 8 flit depth,
-2 GHz):
+One **640-flit shared buffer per core** (5 ports × 16 VCs × 8 flit, BookSim 2.0's
+default layout, ports not shared). The two packet kinds use it differently:
 
-**Table 6.1 — simulation inputs.**
-
-| quantity | value |
+| | behaviour |
 |---|---|
-| placement | `k=3`, `cap=16`, 8×8 mesh, two-layer mix |
-| absorbed connections | 9,414 |
-| **cross-core** | **9,414 (100 %)** |
-| busiest step | `t = 31`, 1,079 hidden-2 spikes |
-| packets in that step | **39,428** |
-| delivered / dropped | **39,428 / 39,428 · 0 dropped** |
-| simulated time | 7,481 cycles |
+| **hold packet** | enters a core, **waits `k = 3` steps**, then forwards |
+| **immediate packet** | needs only a **momentary** free slot (transit 3.7 µs is 2.7 × 10⁻⁴ of a 14 ms step); **it does not stay** |
 
-Every absorbed connection crosses a core boundary by construction: `k·H = d` with
-`H ≥ 1` admits no same-core pair. So the simulated traffic is the complete
-absorbed traffic, not a sample of it.
+**The key point: an immediate packet occupies no sustained space, but it still has
+to queue for that instant's free slot.** So:
 
-### 6.2 Result
+```
+occ[r]      is advanced only by hold packets
+immediate   reads occ[r], requires occ[r] < cap, and does not change occ itself
+```
 
-| quantile | cycles | ns | fraction of one 14 ms step |
+**The flag decides which window offset the target core uses** (absorbed reads one
+step back, non-absorbed reads `1+d`), see §9.2.
+
+**Scheduling:** each step, every packet that wants to move (newly launched plus
+blocked from the previous step) is sorted by `(launch step, hash of instance id)`
+and processed **in one pass with the two kinds treated identically** — no class
+priority at all. The order decides who gets the free slot.
+
+### 6.2 Timing results, five configurations, all 2,264 samples
+
+**Table 6.2 — hold packets.**
+
+| configuration | absorbed | on time | p99 | max | mean |
+|---|---|---|---|---|---|
+| single 20 % | 4,647 | **100.00 %** | 0 | 2 | 0.000 |
+| single 50 % | 5,548 | **100.00 %** | 0 | 4 | 0.000 |
+| single 100 % | 6,937 | **99.95 %** | 0 | 8 | 0.001 |
+| double 50 % | 8,177 | **97.67 %** | 2 | 12 | 0.048 |
+| double 100 % | 9,414 | **97.55 %** | 2 | 14 | 0.053 |
+
+**Table 6.3 — immediate packets (baseline traffic).**
+
+| configuration | on time | p99 | max | mean |
+|---|---|---|---|---|
+| single 20 % | **100.00 %** | 0 | 2 | 0.000 |
+| single 50 % | **99.99 %** | 0 | 5 | 0.000 |
+| single 100 % | **99.84 %** | 0 | 8 | 0.004 |
+| double 50 % | **95.25 %** | 4 | 12 | 0.127 |
+| double 100 % | **95.27 %** | 7 | 14 | 0.216 |
+
+### 6.3 Occupancy
+
+**Table 6.4 — buffer occupancy. `A` is the sum of per-router peaks across samples
+(each core's own worst value, which never co-occur in reality); `B` is the worst
+single moment on the chip.**
+
+| configuration | cores at cap | per-router p50 | A (kbit) | **B (kbit)** | time mean (kbit) |
+|---|---|---|---|---|---|
+| single 20 % | 1/64 | 334 (52 %) | 699.5 | **492.1** | 225.2 |
+| single 50 % | 2/64 | 400 (63 %) | 763.5 | **539.5** | 247.9 |
+| single 100 % | 14/64 | 440 (69 %) | 855.5 | **613.2** | 278.2 |
+| double 50 % | 18/64 | 480 (75 %) | 890.0 | **675.5** | 309.0 |
+| double 100 % | 20/64 | 510 (80 %) | 926.1 | **726.7** | 334.0 |
+
+**The reported number is always `B`** — it is a real measurement of one moment.
+`A` is quoted only to show what "size every core for its own worst case" would cost;
+it does not correspond to any actual instant.
+
+### 6.4 Correction history (why the old numbers are void)
+
+**The earlier version (result files suffixed `__BAD_imm_model`) had two modelling
+errors:**
+
+1. **An immediate packet was released after 1 step at every hop,** so an `H`-hop
+   path cost `H` steps and `Δ ≥ H ≥ 1` always held — that is why the old data shows
+   "immediate on-time rate exactly 0.00 %". Physically the transit is 0.0003 of a
+   step; it cannot consume a whole one.
+2. **The immediate packet's occupancy was not checked against the target core's
+   capacity**, so occupancy could climb to 11,323 flits against a 640-flit
+   capacity, producing a spurious avalanche.
+
+After the fix, hold packets went from 71.75 % to 97.55 % on time and immediate
+packets from 0.00 % to 95.27 %.
+
+---
+
+## 7. Accuracy: what survives once the buffer fills
+
+### 7.1 Four reporting variants
+
+**One simulation's Δ can be turned into a "representative sample" in four ways.
+They differ only in what counts as "worst":**
+
+| variant | definition |
+|---|---|
+| `worst` | per group, the maximum Δ over **all 2,264 samples** (an upper bound; never co-occurs) |
+| `sample_hold` | the sample with the largest sum of `hold` deltas |
+| `sample_total` | the sample with the largest sum of `hold + immediate` deltas |
+| `sample_single` | the sample containing the single largest packet delta |
+
+**Table 7.1 — accuracy change, five configurations (points, baseline 90.4240 %).**
+
+| configuration | `worst` | `sample_hold` | `sample_total` | `sample_single` |
+|---|---|---|---|---|
+| single 20 % | **+0.4825** | **+0.5994** | **+0.5994** | **+0.5994** |
+| single 50 % | **+0.9357** | **+0.4678** | **+0.5994** | **+0.4825** |
+| single 100 % | −0.7018 | −0.7749 | −0.7749 | −0.0439 |
+| double 50 % | −1.3450 | −0.2924 | **+0.8187** | **+0.8187** |
+| double 100 % | −3.4649 | −0.5702 | −0.5702 | −0.6140 |
+
+**Single 20 % and 50 % are the only configurations positive under all four
+variants, and they stay inside the 1.0-point threshold of §2.** Single 100 % and
+double 100 % cross it under `worst`.
+
+### 7.2 Pure shift: what the placement alone is worth
+
+**Set the absorbed connections to `d_target` (= `k·H*`) and add no congestion
+delta at all — "if the router were perfect, what would this placement score?"**
+
+**Table 7.2 — pure placement shift.**
+
+| configuration | absorbed | shift multiset | pure shift |
 |---|---|---|---|
-| mean | 3,142 | 1,571 | 1.12 × 10⁻⁴ |
-| p50 | 3,100 | 1,550 | 1.11 × 10⁻⁴ |
-| p95 | 6,473 | 3,237 | 2.31 × 10⁻⁴ |
-| p99 | 7,207 | 3,604 | 2.57 × 10⁻⁴ |
-| **max** | **7,481** | **3,741** | **2.67 × 10⁻⁴** |
+| single 20 % | 4,647 | 0:3,845  +1:802 | **+0.0146 pt** |
+| single 50 % | 5,548 | 0:3,664  +1:1,884 | **+0.3070 pt** |
+| single 100 % | 6,937 | 0:3,436  +1:3,501 | **+0.1462 pt** |
+| double 50 % | 8,177 | 0:3,293  +1:3,336  +2:1,548 | **+0.1754 pt** |
+| double 100 % | 9,414 | 0:3,224  +1:3,172  +2:3,018 | **+0.7164 pt** |
 
-Peak buffer occupancy: **160 flits per core**, i.e. **25 % of the 640-flit
-capacity** (5 ports × 16 VCs × 8 flits). No packets were dropped, so the
-distribution above is complete rather than censored.
+**All five are positive.** `d_target == k·H*` verified `True` on all five.
 
-### 6.3 Interpretation
+**Subtracting table 7.2 from table 7.1 isolates congestion's contribution:**
 
-**The worst-case transit is 3.74 µs against a 14,000 µs slot — a margin of
-3,743×.** The entire chip drains a step's traffic in 0.027 % of that step.
+| configuration | `worst` | `sample_hold` | `sample_total` |
+|---|---|---|---|
+| single 20 % | +0.468 | +0.585 | +0.585 |
+| single 50 % | +0.629 | +0.161 | +0.292 |
+| single 100 % | −0.848 | −0.921 | −0.921 |
+| double 50 % | −1.520 | −0.468 | +0.643 |
+| double 100 % | −4.181 | −1.287 | −1.287 |
 
-This bounds jitter as a source of accuracy error **from above, without any
-assumption about the workload**. Whatever the placement, whatever the traffic, the
-jitter term stays at least three orders of magnitude below the granularity of the
-computation, so it does not enter the accuracy budget at all.
+**For single 20 % and 50 % the congestion term is *positive*** — their Δ
+distribution (0–4 steps) happens to land in the beneficial band of table 7.3.
 
-This is a stronger statement than an empirical "accuracy did not move". It says
-the implementation cannot move a spike across a slot, so §7's accuracy
-measurements reflect the *delay values* alone, with the *timing realisation*
-excluded as a confound.
+### 7.3 Sensitivity to a delay shift
 
----
+**Add a fixed amount to all 9,414 absorbed delays:**
 
-## 7. Accuracy: what a small delta does and does not mean
+| shift | accuracy | change |
+|---|---|---|
+| baseline | 90.4240 % | — |
+| +1 | 90.5994 % | **+0.1754** |
+| +2 | 90.8187 % | **+0.3947** |
+| +3 | 90.8333 % | **+0.4094** |
+| +5 | 90.4094 % | −0.0146 |
+| +8 | 90.1023 % | −0.3216 |
+| +12 | 88.1871 % | **−2.2368** |
+| +20 | 88.0409 % | −2.3830 |
+| +30 | 89.6345 % | −0.7895 |
 
-### 7.1 The instrument has a floor
+**This curve explains everything:** +1 to +3 steps *helps*, +5 is neutral, +12
+costs 2.24 points, and +30 recovers because the pulse barely reaches its target at
+all (the connection is effectively muted).
 
-`trainer.test` averages 57 batch accuracies, so its minimum non-zero change is
-`1/40/57 = 0.0439 pt` — one sample flipping inside one 40-sample batch. A
-reported `delta = 0` is therefore **inside** the resolution and cannot, on its
-own, distinguish the cases below.
+**So "the network is insensitive to delay shifts" is not universal — it holds
+because 88 % of the realised Δ falls in the 0–3 step window.**
 
-### 7.2 Three situations that all print as "no change"
+### 7.4 Random-shift control (the reviewer's Problem 7)
 
-We separated them with `step6_changed.py`, which rebuilds the shifted delay
-matrix, compares logits against the unshifted ones, and reports both accountings
-side by side.
+**Question: of the +0.72 points, how much is "the placement picked the right
+connections" and how much is "the network tolerates 1–2 step shifts in general"?**
 
-**(a) The forward pass is bit-identical.** The placement never touched the model.
-Detected by `max |logits_base − logits_shifted| = 0`. This happened once, and it
-was a *bug*, not a result: a `kind` string was not matched by the evaluator, so
-`touch` came out empty. It printed `shifted 0`, which is how it was caught.
+**Method: pick the same number (9,414) of connections at random and apply the same
+shift multiset (+0:3,224 / +1:3,172 / +2:3,018), five draws.**
 
-**(b) Predictions moved but cancelled.** For `k=3, cap=16, mix 2 %` (81 shifted
-entries):
+**Table 7.4 — random control.**
 
-```
-logits max |base − shifted| : 0.5421
-predictions flipped          : 12   (broke 6, fixed 6)
-batch scores that moved      : 8 / 57   (4 × +1, 4 × −1)
-whole-split accuracy         : 90.7686 % -> 90.7686 %
-trainer.test average         : 90.4240 % -> 90.4240 %
-```
+| | accuracy | change |
+|---|---|---|
+| baseline | 90.4240 % | — |
+| **real placement** | **91.1404 %** | **+0.7164** |
+| random shifts (mean of 5) | 90.7047 % | **+0.2807** |
+| random shifts (range) | 90.4386 – 90.9942 | +0.01 – +0.57 |
+| random shifts (std) | — | 0.2097 |
+| **placement's edge over random** | | **+0.4357** |
 
-The shifts are real — the logits move by 0.54 and twelve decisions change — but
-six corrections are balanced by six breakages, so both accountings return exactly
-the baseline value.
+**Two findings:**
 
-**(c) Predictions moved between two wrong classes.** The argmax changes but stays
-incorrect, so no accuracy metric can see it.
+1. **The network does tolerate a 1–2 step shift in general** — random draws already
+   recover +0.28 points. The reviewer's suspicion was right: a large part of the
+   gain is not from the placement.
+2. **But the placement does pick the right connections** — it beats random by +0.44
+   points (2.1 standard deviations).
 
-### 7.3 The headline configuration
+**So the +0.72 decomposes as roughly 0.28 from network tolerance and 0.44 from the
+placement.**
 
-For `k=3, cap=16, double 100 %` — the largest change this study makes:
+**One honest caveat:** the best of five random draws reached +0.57, close to the real
+placement's +0.72. Five draws are not enough to pin down the +0.44 margin; more
+sampling is needed.
 
-```
-absorbed          : 9,414 connections
-shifted           : 6,190 entries   (3,172 at +1 step, 3,018 at +2 steps)
-                  = 9.45 % of all 65,536 connections
-mean displacement : +0.985 steps (range +0.50 … +1.49, because the
-                    realised value is the integer k·H* while the trained
-                    delay was fractional)
-test accuracy     : 90.4240 % -> 90.9357 %
-delta             : +0.5117 pt   (+12 samples)
-```
+### 7.5 The old §8 argument has been removed
 
-**This is not a null perturbation.** Twelve additional samples become correct.
-Across the ten two-layer configurations the delta ranges from −0.18 to +0.73 pt,
-and across all **79 mix placements** from −0.2193 to +0.7310 pt. **No
-configuration crosses the 1.0 pt threshold of §2.**
+**The earlier §8 explained the flat curve with "each delay parameter is supported by
+only 0.125 training samples". The reviewer pointed out that this is wrong: every
+training sample backpropagates into all 65,536 delay parameters, so no parameter is
+supported by a fraction of a sample.**
 
-The direction is weakly positive on average, but the scatter is comparable to the
-significance limit of 2,264 samples, so we do **not** claim that shifting delays
-improves accuracy. We claim that it does not measurably degrade it.
+**That argument is therefore gone.** All that can now be said is: **this network
+tolerates a 1–2 step delay shift** (measured in tables 7.3 and 7.4), without a
+mechanism for *why*.
 
-### 7.4 Two independent reasons the curve is flat
-
-The flatness has two separate causes, and they should not be conflated.
-
-1. **The realisation introduces no timing error** — §6 bounds queueing jitter at
-   2.67 × 10⁻⁴ of a slot.
-2. **The trained delay values are loosely constrained by this training set** —
-   §8.
-
-Cause 1 is a property of the hardware model and holds regardless of dataset.
-Cause 2 is specific to SHD at this model size, and is therefore a **scope
-condition** on the accuracy result, not a universal claim.
+**The strong evidence that remains: zeroing the delays drops accuracy from 90.88 %
+to 13.86 %** — the delays are functionally necessary. That is a separate claim from
+"the constraints are loose".
 
 ---
 
-## 8. Why the trained delays are loosely constrained
+## 8. The delays are functionally essential, but their values tolerate ±1–2 steps
 
-The recurrent-delay tensor has **65,536 entries**. The SHD training split used
-here has roughly **8,000 samples**. The delay field is therefore
-**under-determined by training data by a factor of about eight**: on average each
-delay parameter is supported by 0.125 training examples.
+**The earlier version of this section explained the flat accuracy curve with
+"65,536 parameters against about 8,000 training samples, under-determined by a
+factor of eight". The reviewer pointed out that this is wrong: every training sample
+backpropagates into all 65,536 delay parameters, so no parameter is "supported by
+0.125 samples".**
 
-The consequence is that the trained delays do **not** sit at a sharp optimum of
-the task loss. A broad family of delay assignments achieves comparable accuracy,
-and perturbing one member of that family by one or two steps moves the decision
-function very little.
+**That argument has been removed.** See §7.5.
 
-**This explains the flat curve in §7 without implying that delays are
-functionally unimportant.** Two independent observations show that they are not:
+**What remains are two pieces of evidence that the delays themselves are
+necessary:**
 
-- Zeroing the trained delays of this checkpoint at inference drops accuracy from
-  **90.88 % to 13.86 %**. The network depends on its delays completely.
-- The delay-free control model (Task 4) reaches only **49.90 %** on SHD and could
-  not be trained to usable accuracy in the time budget — consistent with the
-  recurrent delays carrying a substantial part of the temporal computation.
+- Zeroing the trained delays at inference drops accuracy from **90.88 % to
+  13.86 %** — the network depends on them completely.
+- The delay-free control model reaches only **49.90 %** on SHD and could not be
+  trained to usable accuracy in the time budget.
 
-So the correct reading is:
+**So the only defensible statement is:**
 
-> **The delays are functionally essential, but their exact values are weakly
-> pinned by this dataset.** A flat accuracy curve under delay perturbation is
-> evidence of the second, not the first.
+> **The delays are functionally essential; this network tolerates a 1–2 step delay
+> shift.**
+
+**How large that tolerance is, §7.3 quantifies (a shift of +1 to +3 steps helps, +12
+costs 2.24 points). How much of it is "the network tolerates this in general" and
+how much is "the placement picked the right connections", §7.4 decomposes (about
+0.28 vs 0.44 points).**
+
+**Why the tolerance exists, this study does not explain.**
 
 **Scope condition.** On a larger training set the delay field would be better
-determined, the optimum sharper, and the sensitivity to perturbation larger. The
-accuracy result of this study should therefore be read as: *at 65,536 delay
-parameters against 8,000 samples, delay perturbations of one to two steps do not
-measurably change test accuracy.* It is not a claim that delay values never
-matter.
+determined and the sensitivity to perturbation could be larger. The accuracy result
+of this study should therefore be read as: *on SHD at this training-set size, a
+one-to-two-step delay perturbation does not measurably change test accuracy.* It is
+not a claim that delay values never matter.
 
 ---
 
@@ -571,107 +744,171 @@ matter.
 
 Five results, as requested by the Study 2 guidelines, plus the summary figure.
 
-### 9.1 Primary: delay-table bits saved
+### 9.1 Net storage
 
-The delay table is `256² × 6 bit = 393,216 bit`. An absorbed connection needs no
-entry, so `bits saved = 6 × absorbed`.
+**Start from a premise the reviewer established: removing scattered entries from a
+dense table does not make the SRAM smaller.** A 393,216-bit table is organised in
+rows and columns; deleting 14 % of the entries scattered across (i, j) space frees
+no row and no column.
 
-Best configuration — **`k = 3`, `cap = 16`, two-layer mix at 100 %**:
+**So the "table saving" term is 0.** The numbers below describe how much *could* be
+deleted if that were free; they **do not enter** the net storage account.
+
+**Scale of what is deletable — `k = 3`, `cap = 16`, two-layer mix 100 %:**
 
 ```
-absorbed   : 9,414 of 65,536 connections
-bits saved : 56,484 of 393,216  =  14.36 %
+absorbed   : 9,414 / 65,536 connections
+equivalent : 56,484 / 393,216 bit  =  14.36 %
 ```
 
-**There is no buffer term.** §3 explains why: the baseline realises a delay as a
-window offset and holds no packet, so no per-connection buffer exists to be
-reclaimed. Router hold slots are NoC-internal and hold only packets already in
-flight, so they are excluded on both sides of the ledger.
+**Table 9.1a — single-layer sweep.** Column headers are the **mix percentage**: the
+`0` column moves no delay (pure r=0), and `10`–`100` shift that percentage of the
+`r = k−1` class by one step. All rows use `k = 3`, `cap = 16`.
 
-**Table 9.1a — single-layer sweep.** Column headings are the **mix fraction in
-percent**: the `0` column shifts nothing (pure r=0), and `10`–`100` shift that
-percentage of the `r = k−1` class by one step. All entries are `k = 3`, `cap = 16`.
-
-| mix fraction (%) | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 |
+| mix percentage (%) | 0 | 10 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | absorbed connections | 4,102 | 4,390 | 4,647 | 4,950 | 5,246 | 5,548 | 5,798 | 6,095 | 6,377 | 6,687 | 6,937 |
-| bits saved (× 6) | 24,612 | 26,340 | 27,882 | 29,700 | 31,476 | 33,288 | 34,788 | 36,570 | 38,262 | 40,122 | 41,622 |
-| % of the 393,216-bit table | 6.26 | 6.70 | 7.09 | 7.55 | 8.00 | 8.47 | 8.85 | 9.30 | 9.73 | 10.20 | 10.59 |
+| equivalent bit (× 6) | 24,612 | 26,340 | 27,882 | 29,700 | 31,476 | 33,288 | 34,788 | 36,570 | 38,262 | 40,122 | 41,622 |
+| fraction of the 393,216-bit table | 6.26 | 6.70 | 7.09 | 7.55 | 8.00 | 8.47 | 8.85 | 9.30 | 9.73 | 10.20 | 10.59 |
 
-**Table 9.1b — two-layer sweep.** Column headings are the **fraction of the `r = 1`
-class shifted by two steps**; the `D` prefix stands for *double layer*. Layer 1 in
-every column is unconditional: the entire `r = 2` class is shifted by one step first,
-so `D10` means "all of `r = 2`, plus 10 % of `r = 1`". There is no `D0` column
-because the double-layer scheme always includes the full `r = 2` class, so its
-smallest configuration is `D10`.
+**Table 9.1b — two-layer sweep.** Column headers are the percentage of the `r = 1`
+class shifted **two** steps; the `D` prefix stands for *double layer*. The first
+layer is unconditional in every column: the entire `r = 2` class is shifted one step
+first, so `D10` means "all of `r = 2`, plus 10 % of `r = 1`". There is no `D0`
+column because the two-layer scheme always includes the full `r = 2` class, making
+`D10` its smallest configuration.
 
-| fraction of r=1 shifted by 2 (%) | D10 | D20 | D30 | D40 | D50 | D60 | D70 | D80 | D90 | **D100** |
+| r=1 fraction shifted two steps (%) | D10 | D20 | D30 | D40 | D50 | D60 | D70 | D80 | D90 | **D100** |
 |---|---|---|---|---|---|---|---|---|---|---|
 | absorbed connections | 7,135 | 7,370 | 7,667 | 7,859 | 8,177 | 8,383 | 8,655 | 8,916 | 9,153 | **9,414** |
-| bits saved (× 6) | 42,810 | 44,220 | 46,002 | 47,154 | 49,062 | 50,298 | 51,930 | 53,496 | 54,918 | **56,484** |
-| % of the 393,216-bit table | 10.89 | 11.25 | 11.70 | 11.99 | 12.48 | 12.79 | 13.21 | 13.60 | 13.97 | **14.36** |
+| equivalent bit (× 6) | 42,810 | 44,220 | 46,002 | 47,154 | 49,062 | 50,298 | 51,930 | 53,496 | 54,918 | **56,484** |
+| fraction of the 393,216-bit table | 10.89 | 11.25 | 11.70 | 11.99 | 12.48 | 12.79 | 13.21 | 13.60 | 13.97 | **14.36** |
 
-**The single-layer curve saturates.** Going from `mix 0 %` to `mix 100 %` makes
-22,054 extra entries eligible but adds only 2,835 absorbed connections, and the
-increments shrink. The cause is competition for the same mesh: as `eligible` grows
-from 21,799 to 43,834, the r=0 share of the absorbed count *falls* from 4,102 to
-3,436, because the annealer must satisfy two and a half times as many targets with
-the same 1 M-iteration budget.
+**The single-layer curve saturates.** Going from `mix 0 %` to `mix 100 %` adds
+22,054 candidates but only 2,835 absorptions, and the increments shrink. The cause
+is competition on the same mesh: as candidates grow from 21,799 to 43,834, the r=0
+share of the absorbed count **falls from** 4,102 **to** 3,436, because the annealer
+must satisfy two and a half times as many targets in the same 1 M-iteration budget.
 
 **The two-layer curve starts above the single-layer maximum.** `D10` absorbs 7,135,
-already 198 more than single-layer 100 %, because layer 1 takes the entire r=2
-class unconditionally instead of 1 % of it.
+already 198 more than single-layer 100 %, because the first layer takes the entire
+r=2 class rather than 1 % of it.
 
-### 9.2 Secondary: energy change
+### 9.2 Net storage: hold slots and the flag
 
-Only the reads that disappear are counted. For an absorbed connection the hardware
-no longer needs
+**Two cost terms, neither of them avoidable.**
 
-```
-delay_table[i, j]   ->  the offset is supplied by the path
-y_window[t - d]     ->  the packet itself carries the spike
-```
+**(a) Hold slots.** Every absorbed connection now depends on a packet that waits
+`k = 3` steps inside a router. That needs buffer, and the baseline **has no such
+term** (§3.3: the baseline realises delay as a window offset and holds no packet).
 
-Both cost `E_ACC = 10 pJ` per access and both are accessed once per recurrent
-operation. `rec_ops` at `T = 100`, 2×2 is 1,202,233; the absorbed fraction is
-**14.43 %** (fan-out weighted, slightly above the 14.36 % connection share):
+**Occupancy basis.** We report four numbers and use `B` throughout:
 
 ```
-window_read : 12.0223 µJ × 14.43 % = 1.7348 µJ
-table_read  : 12.0223 µJ × 14.43 % = 1.7348 µJ
-                                   ─────────
-saved                              3.4697 µJ
-hop energy  :                      0.0000 µJ
+A  sum of per-router peaks across samples   64 cores' own worst values stitched
+                                            together — never co-occur in reality
+B  worst single moment on the chip          <- the reported number
+C  mean of per-sample peaks
+D  time average over the whole chip
 ```
 
-**Hop energy is unchanged by construction.** Absorption requires `k·H = d`, i.e.
-`H = d/k`, so an absorbed connection keeps exactly the path length it already had.
-The measured `mean hop` confirms it: 5.42 for the pure-r=0 placement, 5.39 for the
-two-layer optimum — slightly *lower*, not higher.
-
-**Only the `d_sram` placements are reported.** The delay table is 393,216 bit;
-it cannot be held outside memory, so a "delays resident" configuration is not a
-meaningful alternative — there is nothing to save if the table was never in
-SRAM to begin with. Study 1's `d_res` column exists for comparison with the
-other temporal state, not as a deployable option for this table.
-
-The absolute saving is the same in both `d_sram` placements, because it depends
-only on how many connections are absorbed (14.43 % of `rec_ops`), not on where
-the weights live. What changes is the denominator:
-
-| placement | before (µJ) | after (µJ) | change (µJ) | change (%) |
+| configuration | A (kbit) | **B (kbit)** | C (kbit) | D (kbit) |
 |---|---|---|---|---|
-| weights resident, delays in SRAM | 31.2534 | 27.7837 | −3.4697 | **−11.10 %** |
-| weights in SRAM, delays in SRAM | 69.3753 | 65.9057 | −3.4697 | **−5.00 %** |
+| single 20 % | 699.5 | **492.1** | 409.7 | 225.2 |
+| single 50 % | 763.5 | **539.5** | 448.1 | 247.9 |
+| single 100 % | 855.5 | **613.2** | 508.7 | 278.2 |
+| double 50 % | 890.0 | **675.5** | 560.4 | 309.0 |
+| double 100 % | 926.1 | **726.7** | 608.5 | 334.0 |
 
-The headline energy number is the `w_res / d_sram` row: weights resident is the
-configuration Study 1 uses for its criteria tables, and it is the row where the
-delay table dominates — 88.0 % of the inference energy is temporal state, so
-this is the case the optimisation is meant to address. The `w_sram / d_sram`
-row is included so the result is not read as a claim about one particular
-weight placement.
+**(b) The flag.** The hardware must know which connections are absorbed, otherwise
+it cannot tell which window offset to use (absorbed reads one step back,
+non-absorbed reads `1+d`).
 
-### 9.3 Absorption by delay length
+**The reviewer offered two options; we take the 1-bit flag:**
+
+| option | cost | problem |
+|---|---|---|
+| **1 bit flag × 65,536** | **65.5 kbit** | plain SRAM, area proportional to bit count |
+| sparse table (9,414 × 22 bit) | 207.1 kbit (saves 186.1 kbit) | needs a CAM or hash for associative lookup; CAM area per bit is 10–20× SRAM, so 207 kbit of CAM ≈ 2–4 Mbit of SRAM — **more expensive than the dense table** |
+
+**Block compression does not work** — checked at 4×4 / 8×8 / 16×16 / 32×32 tile
+sizes; the number of pure-absorbed blocks is exactly zero at every size, because
+absorbed entries are scattered uniformly over (i, j) space.
+
+**(c) Net storage.**
+
+| configuration | table saving | hold (B) | flag | **net storage** |
+|---|---|---|---|---|
+| single 20 % | 0 | 492.1 | 65.5 | **−557.6 kbit** |
+| single 50 % | 0 | 539.5 | 65.5 | **−605.0 kbit** |
+| single 100 % | 0 | 613.2 | 65.5 | **−678.7 kbit** |
+| double 50 % | 0 | 675.5 | 65.5 | **−741.0 kbit** |
+| double 100 % | 0 | 726.7 | 65.5 | **−792.2 kbit** |
+
+**All five are negative, and negative under every occupancy basis** (A/B/C/D) — the
+most optimistic basis `D` still gives −262.9 kbit for the best configuration. **The
+sign of the conclusion does not depend on the basis.**
+
+### 9.3 Net energy
+
+**The saving (only one window read disappears).**
+
+```
+an absorbed connection no longer reads y_window[t − d]
+12.0223 µJ × 14.36 % = 1.727 µJ
+```
+
+**The table read does not disappear.** Because the flag sits in the same SRAM row as
+the delay value, reading the flag is a full row access (`E_ACC = 10 pJ`), the same
+price as reading the table. **An absorbed connection swaps "read the table" for
+"read the flag" at identical cost.**
+
+**The cost (extra hops).** Computed from real spike counts and real Manhattan
+distances over the whole test set:
+
+| | groups | packet instances | total hops | mean hops |
+|---|---|---|---|---|
+| baseline | 13,056 | 395,890,152 | 2,139,890,398 | 5.405 |
+| hold packets | 5,445 | 163,947,396 | 1,038,355,590 | 6.333 |
+| immediate packets | 12,546 | 380,872,360 | 2,046,456,349 | 5.373 |
+| **total** | 17,991 | 544,819,756 | 3,084,811,939 | 5.662 |
+
+**Difference: packet instances +37.6 %, total hops +44.2 %.**
+
+**Hops grow faster than packets because a hold packet's mean hop count (6.333)
+is 17 % above the baseline (5.405) — not because of detours (measured `d/3` equals
+the Manhattan distance exactly, difference 0.000) but because the absorbed
+connections are themselves located on more distant cores.**
+
+**Extra hops per inference = 944,921,541 / 2,264 = 417,368 hops.**
+
+```
+× E_hop = 3.5 pJ  ->  1.461 µJ
+```
+
+**`E_hop = 3.5 pJ` comes from Davies et al. 2018 (Loihi) Table 2's per-tile-hop
+(3.0 / 4.0 pJ), which is the marginal energy of a *complete* hop including the
+router, so no separate buffer term is added.**
+
+**Table 9.3 — net energy, five configurations.**
+
+| configuration | absorbed | extra hops/inference | saved (µJ) | extra (µJ) | **net (µJ)** |
+|---|---|---|---|---|---|
+| single 20 % | 4,647 | 297,508 | 0.853 | −1.041 | **−0.189** |
+| single 50 % | 5,548 | 320,085 | 1.018 | −1.120 | **−0.103** |
+| single 100 % | 6,937 | 364,447 | 1.273 | −1.276 | **−0.003** |
+| double 50 % | 8,177 | 399,317 | 1.500 | −1.398 | **+0.102** |
+| double 100 % | 9,414 | 417,368 | 1.727 | −1.461 | **+0.266** |
+
+**Only the two-layer configurations come out positive, and only barely (0.3 % and
+0.8 % of total inference energy).**
+
+**One trade-off that must be stated:** if a further 20 pJ/hop of buffer were charged
+on top (i.e. if Loihi's 3.5 pJ were deemed not to include the router), the extra
+term would become 9.81 µJ and net energy −8.08 µJ. **That would double-count
+against Loihi's per-tile-hop.** This study uses the latter reading.
+
+### 9.4 Absorption by delay length
 
 Grouped by the **original** delay value, so an entry that starts at `d = 5` and is
 realised as 6 counts as `d = 5`. Two-layer 100 % placement:
@@ -736,102 +973,98 @@ realised as 6 counts as `d = 5`. Two-layer 100 % placement:
 The `shift` column confirms the residue logic with no exceptions:
 `d % 3 == 0 → 0 steps`, `d % 3 == 1 → +2`, `d % 3 == 2 → +1`.
 
-### 9.4 Jitter
+### 9.5 When would the two net results turn positive
 
-From §6, two-layer 100 % placement:
+The reviewer asked for this explicitly: a negative result is acceptable, but the
+conditions that would flip it must be stated.
 
-| | cycles | ns | fraction of a 14 ms step |
-|---|---|---|---|
-| mean | 3,142 | 1,571 | 1.12 × 10⁻⁴ |
-| p50 | 3,100 | 1,550 | 1.11 × 10⁻⁴ |
-| p95 | 6,473 | 3,237 | 2.31 × 10⁻⁴ |
-| p99 | 7,207 | 3,604 | 2.57 × 10⁻⁴ |
-| **max** | **7,481** | **3,741** | **2.67 × 10⁻⁴** |
-
-39,428 packets, **zero dropped**, peak occupancy 160 flits/core (25 % of the
-640-flit capacity).
-
-### 9.5 Accuracy change
-
-Across **85 measured placements** against the **90.4240 %** baseline — 6 pure-r=0
-self-checks, the six `(k, cap)` groups over `mix 0–10 %`, the `20 %–100 %`
-single-layer sweep, and the two-layer sweep:
+**Net storage: never, under the current structure.** All three terms are pinned:
 
 ```
-pure r=0 (6 placements) : delta = +0.0000 in all six   (self-check)
-mix / two-layer (79)    : delta ∈ [−0.2193, +0.7310]
-                          mean +0.0986, std 0.1918
-                          shifted ∈ [30, 6,190]
-placements over 1 pt    : 0
+table saving   always 0     a dense table does not shrink from scattered deletions
+hold           always > 0   727 kbit at B basis, double 100 %
+flag           always > 0   65.5 kbit
 ```
 
-**Table 9.5c — extremes.** `delta` is in percentage points and `shifted` is the
-number of delay entries the placement actually changed. "Headline" is the
-configuration reported in §9.1.
+**Three candidate escapes, all examined:**
 
-| | placement | delta (pt) | shifted entries | absorbed |
-|---|---|---|---|---|
-| **largest loss** | `k=3, cap=4, mix 2 %` | **−0.2193** | 52 | 3,851 |
-| **largest gain** | `k=3, cap=16, two-layer 70 %` | **+0.7310** | 5,437 | 8,655 |
-| **headline** | `k=3, cap=16, two-layer 100 %` | **+0.5117** | 6,190 | 9,414 |
+| escape | result | why it fails |
+|---|---|---|
+| **sparse table** | saves 186.1 kbit | CAM area per bit is 10–20× SRAM, so 207 kbit of CAM ≈ 2–4 Mbit of SRAM — dearer than the dense table |
+| **`k = 1`** (no wait per hop) | hold → 0 | requires `H = d`, and `d` reaches 50 steps; the 8×8 mesh's maximum Manhattan distance is 14 hops |
+| **narrow hold slot** (below) | large improvement, not to zero | needs a router that supports a non-32-bit flit |
 
-**No configuration crosses the 1.0 pt threshold of §2.** The worst loss is
-0.2193 pt — 4.6× inside the budget.
+**Net energy: positive only for the small configurations, and by under 1 %.**
 
-**Table 9.5a — absorbed connections per group.** Column headings are the **mix
-fraction**: the `0` column is the pure-r=0 baseline with no delay shifted at all,
-`1`–`10` are single-layer mixes in percent, and `gain` is the change from `mix 0 %`
-to `mix 10 %`.
+The condition is "the saving exceeds the link cost of the extra hops":
 
-| group (k, cap) | mix 0 % | mix 1 % | mix 2 % | mix 3 % | mix 4 % | mix 5 % | mix 6 % | mix 7 % | mix 8 % | mix 9 % | mix 10 % | gain 0→10 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| k=2, cap=4 | 3,195 | 3,202 | 3,227 | 3,263 | 3,282 | 3,313 | 3,309 | 3,383 | 3,365 | 3,365 | 3,369 | +174 |
-| k=2, cap=16 | 3,777 | 3,781 | 3,797 | 3,812 | 3,831 | 3,895 | 3,903 | 3,896 | 3,941 | 3,953 | 3,996 | +219 |
-| k=2, cap=64 | 3,731 | 3,771 | 3,786 | 3,845 | 3,835 | 3,878 | 3,893 | 3,910 | 3,948 | 3,981 | 4,001 | +270 |
-| k=3, cap=4 | 3,806 | 3,794 | 3,851 | 3,856 | 3,895 | 3,927 | 3,931 | 3,973 | 4,028 | 4,025 | 4,042 | +236 |
-| **k=3, cap=16** | **4,102** | **4,086** | 4,140 | 4,177 | 4,193 | 4,205 | 4,265 | 4,262 | 4,290 | 4,313 | **4,390** | **+288** |
-| k=3, cap=64 | 4,074 | 4,113 | 4,129 | 4,159 | 4,200 | 4,215 | 4,302 | 4,271 | 4,314 | 4,318 | 4,354 | +280 |
+```
+saving = 1.727 µJ × (absorbed / 9,414)
+cost   = extra hops × 3.5 pJ
+```
 
-**Table 9.5b — accuracy change per group, in percentage points.** Same columns as
-Table 9.5a. Entries are `shifted − baseline`, so a **positive** value means the mix
-came out slightly better and a **negative** one slightly worse. `0.0000` means the
-placement reproduces the baseline exactly.
+**The extra hops grow faster with the absorbed count than the saving does** (the new
+packets are a by-product of grouping by `(core, delay)`), so only the two-layer
+configurations cross zero.
 
-| group (k, cap) | mix 0 % | mix 1 % | mix 2 % | mix 3 % | mix 4 % | mix 5 % | mix 6 % | mix 7 % | mix 8 % | mix 9 % | mix 10 % |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| k=2, cap=4 | 0.0000 | −0.0439 | −0.2193 | +0.0439 | −0.1316 | +0.0439 | +0.0439 | +0.0731 | +0.1316 | −0.0000 | −0.0439 |
-| k=2, cap=16 | 0.0000 | +0.1316 | −0.0439 | +0.1754 | −0.1316 | +0.1754 | +0.0292 | +0.0000 | +0.0000 | +0.1170 | −0.0439 |
-| k=2, cap=64 | 0.0000 | +0.0000 | +0.0877 | −0.1316 | +0.0877 | −0.0439 | +0.1754 | +0.1754 | +0.2485 | +0.1754 | +0.3509 |
-| k=3, cap=4 | 0.0000 | −0.0439 | −0.2193 | −0.0000 | +0.1316 | +0.0877 | +0.1316 | −0.0877 | −0.1316 | +0.2193 | +0.1462 |
-| k=3, cap=16 | 0.0000 | +0.0877 | +0.0000 | +0.0439 | −0.0877 | +0.0000 | +0.1316 | +0.1462 | +0.2632 | −0.0000 | −0.0439 |
-| k=3, cap=64 | 0.0000 | +0.0877 | −0.1316 | +0.0877 | −0.0439 | +0.2632 | −0.0877 | −0.0877 | +0.0000 | +0.0439 | +0.1316 |
+**Table 9.5 — narrow hold slot, a projection.** If the hold packet were 8 bit
+(carrying only the source neuron id) instead of a 32-bit flit:
 
-**Four observations:**
+| quantity | current (32 bit) | narrow (8 bit) |
+|---|---|---|
+| hold storage (B basis) | 726.7 kbit | **181.7 kbit** |
+| net storage | −792.2 kbit | **−247.2 kbit** |
+| extra link energy | 1.461 µJ | **0.365 µJ** |
+| net energy | +0.266 µJ | **+1.362 µJ** |
 
-- **`cap = 4` grows slowest** (+174 for `k=2`, +236 for `k=3`) because at that
-  capacity every core is full and the annealer can only swap — it cannot relocate a
-  neuron to a better distance. `cap = 16` and `cap = 64` can, and both gain about
-  280.
-- **`mix 1 %` is where the gain is weakest, and at `k=3` it is negative.** With only
-  221 new targets (for `k=3`) against 21,799 existing ones, the fixed 1 M-iteration
-  budget gets split; the r=0 count falls by 42–60 and the picked count rises by only
-  30–48. It is a budget effect, not a property of the fraction — `mix 2 %` recovers
-  and keeps climbing.
-- **The accuracy table shows no monotone trend.** Signs alternate within every
-  group, and the same delta appears at `mix 1 %` and `mix 10 %` (e.g. `k=2/cap=4`
-  gets −0.0439 at both). This is the resolution floor of §7.1 at work.
-- **`k=3, cap=16` leads the absorption table at every fraction** — including
-  `mix 1 %`, where it is the highest of the six despite its own drop. That is why
-  §5.7 selects it for the `0 %–100 %` and two-layer sweeps.
+**Net storage stays negative, but the shortfall shrinks from 792 to 247 kbit; net
+energy rises to +1.36 µJ (4.2 % of total inference energy).**
 
-### 9.6 The summary figure
+**So "narrow flit" is the only direction that improves both numbers at once** — but
+it requires the router to support a flit width other than 32 bit, which is a design
+change outside the scope of this study.
 
-`figs/study2_abs_accuracy_k3cap16.png` plots absorption (top) and accuracy change
-(bottom) on a categorical axis whose first 11 positions are the single-layer mix
-at 0–100 % and whose last 10 are the two-layer mix at 10–100 %, with a dashed
-separator between the strategies.
-`figs/study2_abs_accuracy_vs_mix_sixgroups.png` shows the same two quantities for
+### 9.6 The summary figures
+
+**There are two generations of figures, both in `figs/`.**
+
+#### The new one (December 2025, matches the numbers in this file)
+
+**`figs/study2_v2_summary.png` — four panels over the five configurations:**
+
+| panel | content |
+|---|---|
+| (a) | on-time rate for hold and immediate packets (`cap = 640`, all 2,264 samples) |
+| (b) | net storage (hold on basis B plus the 65.5 kbit flag, with table saving = 0) |
+| (c) | net energy (window read saved minus extra hops × 3.5 pJ); green positive, red negative |
+| (d) | accuracy change, four bars per configuration for the four reporting variants of §7.1, with the ±1.0 pt threshold of §2 as red dashed lines |
+
+**Every number in this figure can be found in the tables of §6.2, §7.1 and
+§9.2–9.3.**
+
+#### The old ones (kept, but they describe the 79-placement sweep only)
+
+**`figs/study2_abs_accuracy_k3cap16.png`** plots absorption (top) and accuracy change
+(bottom) on a categorical axis whose first 11 positions are the single-layer mix at
+0–100 % and whose last 10 are the two-layer mix at 10–100 %, with a dashed separator
+between the strategies.
+
+**`figs/study2_abs_accuracy_vs_mix_sixgroups.png`** shows the same two quantities for
 the six `(k, cap)` groups over `mix 0–10 %`.
+
+**Both come from the earlier 79-placement sweep, whose accuracy is the **pure
+placement shift** (no hold-slot queueing). They are therefore not directly
+comparable with table 7.1 of this file:**
+
+```
+old figures   only d_target changed, no congestion   -> delta in [-0.22, +0.73]
+table 7.1     after hold-slot queueing               -> single 20/50 % positive,
+                                                        double 100 % negative
+```
+
+**They are kept because they show how absorption scales with the mix ratio (that
+relationship still holds), while the new figure shows the four net quantities once
+the queueing cost is included. The two sets answer different questions.**
 
 ---
 
@@ -839,20 +1072,36 @@ the six `(k, cap)` groups over `mix 0–10 %`.
 
 ### 10.1 The accuracy result is a scope condition, not a universal claim
 
-The 1.0 pt threshold of §2 is met by every configuration measured. But §8 explains
-**why** the curve is flat: 65,536 delay parameters against ~8,000 training samples
-leaves the delay field under-determined. On a larger training set the optimum
-would be sharper and the sensitivity to perturbation larger. The accuracy result
-therefore holds **for SHD at this model size**, not for recurrent SNNs in general.
+**The 1.0 pt threshold of §2 is met by single 20 % and single 50 %; single 100 % and
+the two-layer configurations cross it under the `worst` variant** (§7.1).
 
-### 10.2 Only one time step was simulated
+**And §7.4's random control shows that of the +0.72 points, about 0.28 comes from the
+network's general tolerance to a 1–2 step shift and only about 0.44 from the
+placement itself.**
 
-The queueing result of §6 comes from the single busiest time step of the first 20
-test samples. That step carries the maximum packet count across those 100 steps,
-so it is the worst case by traffic volume — but the simulation was not repeated on
-every step, and a different placement with a different spike distribution could in
-principle route traffic differently. The margin is 3,743×, so this is unlikely to
-matter, but it is not a proof over all workloads.
+**We therefore do *not* claim that the placement delivers a significant accuracy
+gain. We claim that under this placement the accuracy change stays within ±1 point
+(for single 20/50 %), and that part of that is the network's own tolerance.**
+
+### 10.2 The queueing model is step-level, not cycle-level
+
+**§6 is a step-level simulation: within a step, packet handling is atomic, and
+competition inside a step is resolved by sorting on `(launch step, hash of instance
+id)`.**
+
+**Two consequences:**
+
+1. **When several packets contend for the same slot inside one step, the winner is
+   decided by the hash rather than by a real port arbiter (iSLIP).** The exact Δ
+   distribution therefore depends on that ordering choice.
+2. **The immediate packet's "momentary pass-through" is modelled as "occupies no
+   sustained space", while it actually needs one cycle to land.** The approximation
+   is harmless while `occ < cap` and conservative when `occ == cap`.
+
+**The earlier version (results suffixed `__BAD_imm_model`) modelled an immediate
+packet as "one step per hop", which is wrong — it produced the impossible result
+"immediate packets are on time exactly 0 % of the time". The current version fixes
+that but is still not cycle-exact.**
 
 ### 10.3 Only `k = 3` was swept
 
@@ -896,6 +1145,27 @@ derived from them inherits that status.
 Multicast, adaptive routing, router arbitration energy, hold-slot control logic,
 and the area cost of the hold slots are all absent from the accounting. Each would
 add to the cost side and none is quantified here.
+
+### 10.9 Every packet is costed as a 32-bit flit
+
+**A hold packet and an immediate packet actually need only 8 bit (the source neuron
+id), but this study prices everything at the 32-bit flit width.**
+
+**So hold storage and link energy are both overestimated by roughly 4×. §9.5's
+narrow-flit projection gives the corrected magnitudes: net storage moves from −792
+to −247 kbit and net energy from +0.27 to +1.36 µJ.**
+
+**Realising that improvement requires the router to support a flit width other than
+32 bit — an independent design change, outside this study's scope.**
+
+### 10.10 Net storage uses the `B` occupancy basis
+
+**Per-core buffer occupancy has four defensible bases (§9.2) and this study uses `B`
+(worst single moment on the chip) throughout.**
+
+**Basis `A` (sum of per-router peaks across samples) would move net storage from
+−792 to −991 kbit. That number is not reported, because the 64 per-core peaks come
+from different samples and never co-occur.**
 
 ---
 
@@ -1060,21 +1330,39 @@ failure mode that this catches.
 
 ### 11.9 NoC simulation
 
+**This is where §6 comes from. Three scripts, by purpose:**
+
 ```bash
 cd Study2_Deliverable/scripts
+
+# 1. cycle-level: transit time only (no hold slots)
 python sim_step5_double.py 20          # 20 samples, ~130 s
+
+# 2. step-level: hold slots plus immediate packets, full run (§6 tables 6.2-6.4)
+python sim_hold_steps_parallel.py 0 16 placement_k3_double100pct_cap16_retrained
+#                                 ^n_samples ^workers ^placement
+# ~11 min in parallel; degrades to serial (~45 min) under a confined sandbox
+
+# 3. accuracy: write Δ back into the delay matrix and measure (§7)
+cd D:\DelRec
+python -u .../scripts/eval_hold_delta.py \
+       --stem placement_k3_double100pct_cap16_retrained \
+       --variants worst,sample_hold,sample_total,sample_single
 ```
 
-Reads `placement_k3_double100pct_cap16_retrained.npz`, takes the busiest time step
-of the first 20 test samples, and drives the IQ-router model with one packet per
-(spike, absorbed target) crossing a core boundary. Writes
-`results/sim_step5_double100.json`.
+**`sim_step5_double.py` is event-driven**: a 14 ms step is 28,000,000 cycles at
+2 GHz but the traffic drains in 7,481 cycles. It measures transit time only —
+**hold slots are not in it**; that is `sim_hold_steps_parallel.py`'s job.
 
-The simulation is **event-driven**: a 14 ms step is 28,000,000 cycles at 2 GHz,
-but the traffic drains in 7,481 cycles, and idle cycles cost nothing. Hold slots
-are not stepped through — a packet that takes the hold path is released at a
-recorded step — so the transit time measured here is hops plus queueing, which is
-the only part that carries jitter.
+**`sim_hold_steps_parallel.py` writes two files:**
+
+```
+results/hold_steps_sim_<tag>.json          Δ histograms for both kinds + per-router peaks
+results/hold_delta_groups_<tag>.json       per-group Δ (four HOLD variants + four IMM)
+```
+
+**Result files from the wrong immediate-packet model carry a `__BAD_imm_model`
+suffix and must not be used** (see §6.4 for why).
 
 ### 11.10 Figures
 

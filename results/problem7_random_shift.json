@@ -1,0 +1,24 @@
+{
+  "placement": "placement_k3_double100pct_cap16_retrained",
+  "n_absorbed": 9414,
+  "shift_multiset": {
+    "0": 3224,
+    "1": 3172,
+    "2": 3018
+  },
+  "baseline_acc": 90.42397660818715,
+  "real_placement_acc": 91.14035087719299,
+  "real_placement_delta_pt": 0.7163742690058399,
+  "random_accs": [
+    90.99415204678361,
+    90.8479532163743,
+    90.74561403508773,
+    90.49707602339183,
+    90.43859649122808
+  ],
+  "random_mean_acc": 90.7046783625731,
+  "random_mean_delta_pt": 0.2807017543859587,
+  "random_std": 0.20971252721684872,
+  "placement_advantage_pt": 0.4356725146198812,
+  "n_draws": 5
+}

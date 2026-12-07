@@ -1,0 +1,11 @@
+{
+  "baseline_acc": 90.42397660818715,
+  "note": "absorbed edges set to d_target = k*hstar, everything else untouched",
+  "results": [
+    {
+      "stem": "placement_k3_mix20pct_cap16_retrained",
+      "acc": 90.4385964912281,
+      "delta_pt": 0.014619883040950299
+    }
+  ]
+}

@@ -66,8 +66,18 @@ S_VC_ALLOC = 2
 S_ACTIVE = 3
 
 
-def msg_len_flits(header_len, n_end=1, n_payload=1):
-    """消息总长（flits）= end 信号 + 数据 + header 地址数。与 OQ 版一致。"""
+def msg_len_flits(header_len, n_end=1, n_payload=1, header_in_payload=False):
+    """消息总长（flits）。
+
+    默认对齐 BookSim 的写法：end 信号 + 数据 + header 地址数，分开计数。
+
+    ``header_in_payload=True`` 表示整个包塞进一个 flit。这符合本项目的实际：一个
+    hidden-2 脉冲要传的信息是目标核地址 6 bit + 源神经元 ID 8 bit + 脉冲 1 bit
+    = 15 bit，一个 32-bit flit 装得下，没有必要拆成两个。仿真器默认的两个 flit
+    是流水线建模的偏好（头 flit 做路由、body flit 跟随），不是硬件约束。
+    """
+    if header_in_payload:
+        return max(n_end + n_payload, 1)
     return n_end + n_payload + max(header_len, 0)
 
 
@@ -184,17 +194,22 @@ def simulate_network_iq(messages, n_nodes, topo,
                         n_ports=5, n_vc=16, vc_depth=8,
                         alloc_iters=1,
                         n_end=1, n_payload=1,
+                        header_in_payload=False,
                         max_cycles=None,
                         record_occupancy=False,
                         idle_patience=200000):
-    """input-queued + VC + iSLIP + credit 的逐周期模拟（BookSim iq 同级）。"""
+    """input-queued + VC + iSLIP + credit 的逐周期模拟（BookSim iq 同级）。
+
+    header_in_payload=True 让每条消息占 1 个 flit 而不是 1 + len(header)。
+    """
     n_msg = len(messages)
     if n_msg == 0:
         return {"per_message": [], "n_dropped": 0, "n_blocked": 0,
                 "total_hops": 0, "total_flit_hops": 0,
                 "peak_occ": 0, "occupancy": None, "cycles": 0}
 
-    lens = [msg_len_flits(len(m["header"]), n_end, n_payload) for m in messages]
+    lens = [msg_len_flits(len(m["header"]), n_end, n_payload, header_in_payload)
+            for m in messages]
     paths = [m["path"] for m in messages]
     start_t = [m["t"] for m in messages]
     msg_hops = [len(p) - 1 for p in paths]

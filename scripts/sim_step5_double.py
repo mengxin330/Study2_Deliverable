@@ -101,9 +101,13 @@ def main():
         return
 
     t0 = time.time()
+    # One flit per message: a hidden-2 spike is 6-bit target core + 8-bit source
+    # neuron + 1-bit value = 15 bit, which fits a 32-bit flit.  The header/payload
+    # split was a BookSim-style pipeline-modelling choice, not a hardware limit.
     out = simulate_network_iq(msgs, n_nodes=SIDE * SIDE, topo=Mesh(SIDE),
                               n_ports=5, n_vc=16, vc_depth=8,
-                              n_end=0, n_payload=1, record_occupancy=True)
+                              n_end=0, n_payload=1, header_in_payload=True,
+                              record_occupancy=True)
     dt = time.time() - t0
 
     tr = np.array([m["delay"] for m in out["per_message"]
