@@ -597,10 +597,15 @@ packets from 0.00 % to 95.27 %.
 
 ## 7. Accuracy: what survives once the buffer fills
 
-### 7.1 Four reporting variants
+### 7.1 Four reporting variants (approximations, not measured accuracy)
 
-**One simulation's Δ can be turned into a "representative sample" in four ways.
-They differ only in what counts as "worst":**
+**First, a caveat: the four numbers in table 7.1 below are *not* measured accuracy.
+They are approximations.**
+
+**The simulation is packet-level — every packet has its own Δ (0 for some, 3 for
+others). The accuracy evaluation can only hand the model *one static* delay matrix.
+Folding the 17,735 groups' deltas into that matrix therefore requires picking a
+representative value. The four variants are four ways to pick it:**
 
 | variant | definition |
 |---|---|
@@ -608,6 +613,14 @@ They differ only in what counts as "worst":**
 | `sample_hold` | the sample with the largest sum of `hold` deltas |
 | `sample_total` | the sample with the largest sum of `hold + immediate` deltas |
 | `sample_single` | the sample containing the single largest packet delta |
+
+**The price: in a real inference the same group has a *different* Δ at different
+launch instants, whereas here it always takes the *peak*. So the resulting accuracy
+change is what you get by concentrating every worst case into one inference — an
+upper bound or approximation, not the accuracy of any actual run.**
+
+**To measure it exactly one would have to change the delays dynamically per sample
+and per launch inside DelRec's forward pass. This study does not do that.**
 
 **Table 7.1 — accuracy change, five configurations (points, baseline 90.4240 %).**
 
