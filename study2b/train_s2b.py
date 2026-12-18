@@ -58,7 +58,7 @@ def main():
     if args.dry:
         import importlib
         cfg = importlib.import_module("configs.perf_SHD").Config()
-        m = cls(cfg)
+        m = cls(cfg).cuda()
         from study2b.corepair_layer import CorePairRecdel
         layer = next(x for x in m.modules() if isinstance(x, CorePairRecdel))
         n_delay = layer.recurrent_delays.numel()
