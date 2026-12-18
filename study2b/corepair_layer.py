@@ -29,6 +29,9 @@ class CorePairRecdel(synaptic_recdel):
             raise ValueError("CorePairRecdel needs a placement: pass assign= or "
                              "config.corepair_assign")
         super().__init__(config, neurons, neuron_module)
+        # the fused triton/eventdriven kernels assume an (N,N) delay matrix; the
+        # pure-torch v2 path is the one that reads our expanded table
+        self.forward_version = "v2"
 
         # replace the (N,N) per-synapse parameter with the (n_cores,n_cores) table
         self._assign_cp = torch.as_tensor(assign, dtype=torch.long)
