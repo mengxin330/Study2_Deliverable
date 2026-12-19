@@ -18,8 +18,8 @@ entries, 14.36 % of the table.
 
 | quantity | value | what it means |
 |---|---|---|
-| **Net storage** | **−792 kbit** | 727 kbit of hold slots (peak, one moment on the chip) plus a 65.5 kbit flag, against zero table saving |
-| **Net energy** | **+0.27 µJ** | 0.8 % of the 32.36 µJ inference energy — smaller than the uncertainty of the energy model |
+| **Net storage** | **−919.2 kbit** | 853.6 kbit of hold slots (peak, one moment on the chip) plus a 65.5 kbit flag, against zero table saving |
+| **Net energy** | **−0.282 µJ** | 0.9 % of the 32.3612 µJ inference energy — smaller than the uncertainty of the energy model |
 | **Accuracy** | **+0.72 pt**, of which **0.44** is the placement | the rest, 0.28 pt, is the network's own tolerance to a 1–2 step shift |
 
 A negative storage result and an essentially zero energy result close this
@@ -41,9 +41,9 @@ buffer entry per connection. Router hold slots are therefore an *addition* to th
 storage, never a substitution.
 
 **3. Holding a packet creates more packets.** With one packet per
-(spike, target core, delay), the packet count rises 37.6 % (395.9 M → 544.8 M) and
-the total hop count 44.2 %. The extra hops — 417,368 per inference — cost 1.46 µJ
-of link energy, which cancels the 1.73 µJ the scheme saves by not reading the
+(spike, target core, delay), the packet count rises 37.8 % (542.3 M → 747.2 M) and
+the total hop count 44.3 %. The extra hops — 574,013 per inference — cost 2.009 µJ
+of link energy, which cancels the 1.727 µJ the scheme saves by not reading the
 window.
 
 **4. The flag is needed either way.** The hardware must know which connections
