@@ -141,7 +141,7 @@ def main() -> int:
         "sample_single": ("by_single", "by_single"),
     }
 
-    npz = RES / "placement_k3_double100pct_cap16_retrained.npz"
+    npz = RES / f"{args.stem}.npz"
     z = np.load(npz)
     ab, hs, assign = z["absorbed"], z["hstar"], z["assign"]
     i_idx, j_idx = np.nonzero(ab)
@@ -221,7 +221,7 @@ def main() -> int:
               f"max {row['max_offset_steps']}")
 
     out = {
-        "placement": "placement_k3_double100pct_cap16_retrained",
+        "placement": args.stem,
         "note": ("absorbed: d_real = k*hstar + delta_hold (keyed by source, core, d); "
                  "non-absorbed: d_real = d_original + delta_imm (keyed by source, core). "
                  "Both deltas come from the step-level congestion simulation with "

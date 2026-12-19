@@ -24,6 +24,10 @@ FIGS.mkdir(exist_ok=True)
 CONFIGS = [
     ("single 20 %", "k3_mix20pct_cap16", 4647),
     ("single 50 %", "k3_mix50pct_cap16", 5548),
+    ("single 60 %", "k3_mix60pct_cap16", 5798),
+    ("single 70 %", "k3_mix70pct_cap16", 6095),
+    ("single 80 %", "k3_mix80pct_cap16", 6377),
+    ("single 90 %", "k3_mix90pct_cap16", 6687),
     ("single 100 %", "k3_mix100pct_cap16", 6937),
     ("double 50 %", "k3_double50pct_cap16", 8177),
     ("double 100 %", "k3_double100pct_cap16", 9414),

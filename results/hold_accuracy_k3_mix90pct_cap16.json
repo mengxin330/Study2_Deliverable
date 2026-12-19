@@ -1,0 +1,72 @@
+{
+  "placement": "placement_k3_mix90pct_cap16_retrained",
+  "note": "absorbed: d_real = k*hstar + delta_hold (keyed by source, core, d); non-absorbed: d_real = d_original + delta_imm (keyed by source, core). Both deltas come from the step-level congestion simulation with cap=640 flits per router.",
+  "baseline_acc": 90.42397660818715,
+  "baseline_loss": 0.2863018574165548,
+  "variants": [
+    {
+      "label": "baseline",
+      "acc": 90.42397660818715,
+      "loss": 0.2863018574165548,
+      "absorbed": 6687,
+      "connections_with_offset": 0,
+      "delta_vs_baseline_pt": 0.0
+    },
+    {
+      "label": "worst",
+      "acc": 86.25730994152049,
+      "loss": 0.4021828859766716,
+      "absorbed": 6687,
+      "absorbed_with_offset": 3113,
+      "nonabsorbed_with_offset": 33469,
+      "connections_with_offset": 36582,
+      "offset_fraction": 0.558197021484375,
+      "delta_vs_baseline_pt": -4.166666666666657,
+      "max_offset_steps": 22,
+      "mean_offset_absorbed": 3.4601465530133093,
+      "mean_offset_nonabsorbed": 5.53508130979286
+    },
+    {
+      "label": "sample_hold",
+      "acc": 91.140350877193,
+      "loss": 0.2690735635196529,
+      "absorbed": 6687,
+      "absorbed_with_offset": 1024,
+      "nonabsorbed_with_offset": 12381,
+      "connections_with_offset": 13405,
+      "offset_fraction": 0.2045440673828125,
+      "delta_vs_baseline_pt": 0.7163742690058541,
+      "max_offset_steps": 22,
+      "mean_offset_absorbed": 1.5480783609989532,
+      "mean_offset_nonabsorbed": 2.204659382487383
+    },
+    {
+      "label": "sample_total",
+      "acc": 90.96491228070178,
+      "loss": 0.26605760520773436,
+      "absorbed": 6687,
+      "absorbed_with_offset": 1064,
+      "nonabsorbed_with_offset": 12481,
+      "connections_with_offset": 13545,
+      "offset_fraction": 0.2066802978515625,
+      "delta_vs_baseline_pt": 0.5409356725146353,
+      "max_offset_steps": 22,
+      "mean_offset_absorbed": 1.6244952893674294,
+      "mean_offset_nonabsorbed": 2.2645754388349846
+    },
+    {
+      "label": "sample_single",
+      "acc": 90.96491228070178,
+      "loss": 0.26605760520773436,
+      "absorbed": 6687,
+      "absorbed_with_offset": 1064,
+      "nonabsorbed_with_offset": 12481,
+      "connections_with_offset": 13545,
+      "offset_fraction": 0.2066802978515625,
+      "delta_vs_baseline_pt": 0.5409356725146353,
+      "max_offset_steps": 22,
+      "mean_offset_absorbed": 1.6244952893674294,
+      "mean_offset_nonabsorbed": 2.2645754388349846
+    }
+  ]
+}

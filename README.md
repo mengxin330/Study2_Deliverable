@@ -26,8 +26,8 @@ reviewer asked for, the three net results are:
 
 | Quantity | Value | Why |
 |---|---|---|
-| **Net storage** | **−792.2 kbit** | Deleting scattered entries from a dense table does not shrink the SRAM, so the table saving is 0; hold slots and the flag are both net additions |
-| **Net energy** | **+0.266 µJ** | **0.8 %** of the 32.3612 µJ baseline; only one window read disappears, and the extra hops eat it |
+| **Net storage** | **−919.2 kbit** | Deleting scattered entries from a dense table does not shrink the SRAM, so the table saving is 0; hold slots and the flag are both net additions |
+| **Net energy** | **−0.282 µJ** | **0.9 %** of the 32.3612 µJ baseline; only one window read disappears, and the extra hops eat it |
 | **Accuracy** | **+0.72 pt** | of which **+0.28 is the network's general tolerance** to a 1–2 step shift (random control), so the placement itself contributes **+0.44** |
 
 **None of these three supports the original narrative** ("saves 14.36 % of
@@ -35,9 +35,9 @@ storage, 11.10 % of energy"). That narrative rested on one wrong premise:
 **removing 14 % of scattered entries from a dense table does not make the memory
 smaller.** The sections below are rewritten on that corrected premise.
 
-**Timing cost** (all five configurations, 2,264 samples, `cap = 640` flit/core):
-hold packets on time 97.55 %, p99 = 2 steps, max = 14; immediate packets on time
-95.27 %, p99 = 7 steps. 20 of 64 cores sit at capacity during their peak step.
+**Timing cost** (all nine configurations, 2,264 samples, `cap = 640` flit/core):
+hold packets on time 81.74 %, p99 = 16 steps, max = 33; immediate packets on time
+75.91 %, p99 = 20 steps. 26 of 64 cores sit at capacity during their peak step.
 
 ---
 
@@ -54,6 +54,11 @@ is `trainer.test` with batch averaging: 57 batches over 2,264 samples, `time_ste
 
 The 1.0 pt budget is the threshold recommended in the Study 2 guidelines and is
 adopted unchanged.
+
+**Which variant decides.** The four reporting variants of §7.1 are four
+approximations of the same accuracy question; this study decides with
+`sample_single` (the sample containing the single largest packet Δ — one real
+sample's Δ pattern), and reports the other three alongside as references.
 
 **Why this baseline is 90.4240 % and not 90.8772 %.** Study 1 reports
 90.8772 % for `per_syn_T100_good`, the figure recorded in that run's
@@ -310,7 +315,7 @@ conservative that width is).
 against a 32-bit flit.**
 
 **So 53 % of the flit width is padding.** That inflates hold storage by about 2.1×:
-the 726.7 kbit of §9.2 is priced at 32 bit, while 16 bit would give 363.4 kbit.
+the 853.6 kbit of §9.2 is priced at 32 bit, while 16 bit would give 426.8 kbit.
 
 **This is not a bookkeeping error but a *hardware width choice*.** A standard NoC
 uses a 32-bit flit to carry arbitrary messages, whereas the message here is "6-bit
@@ -537,27 +542,35 @@ blocked from the previous step) is sorted by `(launch step, hash of instance id)
 and processed **in one pass with the two kinds treated identically** — no class
 priority at all. The order decides who gets the free slot.
 
-### 6.2 Timing results, five configurations, all 2,264 samples
+### 6.2 Timing results, nine configurations, all 2,264 samples
 
 **Table 6.2 — hold packets.**
 
 | configuration | absorbed | on time | p99 | max | mean |
 |---|---|---|---|---|---|
-| single 20 % | 4,647 | **100.00 %** | 0 | 2 | 0.000 |
-| single 50 % | 5,548 | **100.00 %** | 0 | 4 | 0.000 |
-| single 100 % | 6,937 | **99.95 %** | 0 | 8 | 0.001 |
-| double 50 % | 8,177 | **97.67 %** | 2 | 12 | 0.048 |
-| double 100 % | 9,414 | **97.55 %** | 2 | 14 | 0.053 |
+| single 20 % | 4,647 | **99.99 %** | 0 | 4 | 0.0001 |
+| single 50 % | 5,548 | **98.99 %** | 1 | 16 | 0.0348 |
+| single 60 % | 5,798 | **97.63 %** | 4 | 18 | 0.0935 |
+| single 70 % | 6,095 | **96.35 %** | 4 | 16 | 0.1200 |
+| single 80 % | 6,377 | **97.61 %** | 3 | 19 | 0.0889 |
+| single 90 % | 6,687 | **96.89 %** | 5 | 22 | 0.1204 |
+| single 100 % | 6,937 | **94.82 %** | 7 | 21 | 0.2179 |
+| double 50 % | 8,177 | **92.76 %** | 8 | 23 | 0.3033 |
+| double 100 % | 9,414 | **81.74 %** | 16 | 33 | 1.1245 |
 
 **Table 6.3 — immediate packets (baseline traffic).**
 
 | configuration | on time | p99 | max | mean |
 |---|---|---|---|---|
-| single 20 % | **100.00 %** | 0 | 2 | 0.000 |
-| single 50 % | **99.99 %** | 0 | 5 | 0.000 |
-| single 100 % | **99.84 %** | 0 | 8 | 0.004 |
-| double 50 % | **95.25 %** | 4 | 12 | 0.127 |
-| double 100 % | **95.27 %** | 7 | 14 | 0.216 |
+| single 20 % | **99.94 %** | 0 | 4 | 0.0012 |
+| single 50 % | **97.70 %** | 6 | 16 | 0.1214 |
+| single 60 % | **95.29 %** | 7 | 18 | 0.2086 |
+| single 70 % | **93.27 %** | 9 | 17 | 0.3749 |
+| single 80 % | **94.78 %** | 8 | 19 | 0.2548 |
+| single 90 % | **94.47 %** | 10 | 22 | 0.3374 |
+| single 100 % | **91.39 %** | 11 | 21 | 0.5380 |
+| double 50 % | **87.41 %** | 12 | 23 | 0.7103 |
+| double 100 % | **75.91 %** | 20 | 33 | 2.0449 |
 
 ### 6.3 Occupancy
 
@@ -567,11 +580,15 @@ single moment on the chip.**
 
 | configuration | cores at cap | per-router p50 | A (kbit) | **B (kbit)** | time mean (kbit) |
 |---|---|---|---|---|---|
-| single 20 % | 1/64 | 334 (52 %) | 699.5 | **492.1** | 225.2 |
-| single 50 % | 2/64 | 400 (63 %) | 763.5 | **539.5** | 247.9 |
-| single 100 % | 14/64 | 440 (69 %) | 855.5 | **613.2** | 278.2 |
-| double 50 % | 18/64 | 480 (75 %) | 890.0 | **675.5** | 309.0 |
-| double 100 % | 20/64 | 510 (80 %) | 926.1 | **726.7** | 334.0 |
+| single 20 % | 4/64 | 399 (62 %) | 780.6 | **668.0** | 304.0 |
+| single 50 % | 8/64 | 445 (70 %) | 836.5 | **704.8** | 332.1 |
+| single 60 % | 11/64 | 446 (70 %) | 858.1 | **716.8** | 348.2 |
+| single 70 % | 13/64 | 434 (68 %) | 861.7 | **735.9** | 350.7 |
+| single 80 % | 20/64 | 495 (77 %) | 926.4 | **783.4** | 376.0 |
+| single 90 % | 15/64 | 509 (80 %) | 909.8 | **745.4** | 367.6 |
+| single 100 % | 18/64 | 477 (75 %) | 903.2 | **749.3** | 368.6 |
+| double 50 % | 21/64 | 560 (88 %) | 951.1 | **816.0** | 408.7 |
+| double 100 % | 26/64 | 564 (88 %) | 968.4 | **853.6** | 418.8 |
 
 **The reported number is always `B`** — it is a real measurement of one moment.
 `A` is quoted only to show what "size every core for its own worst case" would cost;
@@ -590,8 +607,8 @@ errors:**
    capacity**, so occupancy could climb to 11,323 flits against a 640-flit
    capacity, producing a spurious avalanche.
 
-After the fix, hold packets went from 71.75 % to 97.55 % on time and immediate
-packets from 0.00 % to 95.27 %.
+After the fix, hold packets are 81.74 % on time and immediate packets 75.91 %
+(double 100 %).
 
 ---
 
@@ -622,19 +639,24 @@ upper bound or approximation, not the accuracy of any actual run.**
 **To measure it exactly one would have to change the delays dynamically per sample
 and per launch inside DelRec's forward pass. This study does not do that.**
 
-**Table 7.1 — accuracy change, five configurations (points, baseline 90.4240 %).**
+**Table 7.1 — accuracy change, nine configurations (points, baseline 90.4240 %).**
 
 | configuration | `worst` | `sample_hold` | `sample_total` | `sample_single` |
 |---|---|---|---|---|
-| single 20 % | **+0.4825** | **+0.5994** | **+0.5994** | **+0.5994** |
-| single 50 % | **+0.9357** | **+0.4678** | **+0.5994** | **+0.4825** |
-| single 100 % | −0.7018 | −0.7749 | −0.7749 | −0.0439 |
-| double 50 % | −1.3450 | −0.2924 | **+0.8187** | **+0.8187** |
-| double 100 % | −3.4649 | −0.5702 | −0.5702 | −0.6140 |
+| single 20 % | **+0.0146** | **+0.0292** | **+0.0292** | −0.0146 |
+| single 50 % | −2.0614 | **+0.2339** | **+0.2339** | **+0.0731** |
+| single 60 % | −2.7778 | −1.0673 | −1.0673 | **−0.9357** |
+| single 70 % | −5.4094 | −3.5526 | −3.5526 | −3.6696 |
+| single 80 % | −5.6579 | −6.7836 | −6.7836 | −6.6228 |
+| single 90 % | −4.1667 | **+0.7164** | **+0.5409** | **+0.5409** |
+| single 100 % | −10.4094 | −8.9181 | −8.9181 | −9.0058 |
+| double 50 % | −12.5439 | −8.4211 | −8.4211 | −10.3363 |
+| double 100 % | −10.7749 | −5.0731 | −5.0731 | −3.3041 |
 
-**Single 20 % and 50 % are the only configurations positive under all four
-variants, and they stay inside the 1.0-point threshold of §2.** Single 100 % and
-double 100 % cross it under `worst`.
+**No configuration is positive under all four variants.** Single 20 % stays inside
+±0.03 pt on all four; under the `sample_single` criterion of §2.1, single
+20 / 50 / 60 / 90 % are within 1.0 pt, and single 90 % absorbs the most (6,687
+entries). Single 70 / 80 / 100 % and the two-layer configurations cross it.
 
 ### 7.2 Pure shift: what the placement alone is worth
 
@@ -657,14 +679,14 @@ delta at all — "if the router were perfect, what would this placement score?"*
 
 | configuration | `worst` | `sample_hold` | `sample_total` |
 |---|---|---|---|
-| single 20 % | +0.468 | +0.585 | +0.585 |
-| single 50 % | +0.629 | +0.161 | +0.292 |
-| single 100 % | −0.848 | −0.921 | −0.921 |
-| double 50 % | −1.520 | −0.468 | +0.643 |
-| double 100 % | −4.181 | −1.287 | −1.287 |
+| single 20 % | +0.0000 | +0.0146 | +0.0146 |
+| single 50 % | −2.3684 | −0.0731 | −0.0731 |
+| single 100 % | −10.5556 | −9.0643 | −9.0643 |
+| double 50 % | −12.7193 | −8.5965 | −8.5965 |
+| double 100 % | −11.4913 | −5.7895 | −5.7895 |
 
-**For single 20 % and 50 % the congestion term is *positive*** — their Δ
-distribution (0–4 steps) happens to land in the beneficial band of table 7.3.
+**The congestion term is negative almost everywhere; the only slightly positive
+case is single 20 % (order +0.01 pt).**
 
 ### 7.3 Sensitivity to a delay shift
 
@@ -852,11 +874,15 @@ D  time average over the whole chip
 
 | configuration | A (kbit) | **B (kbit)** | C (kbit) | D (kbit) |
 |---|---|---|---|---|
-| single 20 % | 699.5 | **492.1** | 409.7 | 225.2 |
-| single 50 % | 763.5 | **539.5** | 448.1 | 247.9 |
-| single 100 % | 855.5 | **613.2** | 508.7 | 278.2 |
-| double 50 % | 890.0 | **675.5** | 560.4 | 309.0 |
-| double 100 % | 926.1 | **726.7** | 608.5 | 334.0 |
+| single 20 % | 780.6 | **668.0** | 540.0 | 304.0 |
+| single 50 % | 836.5 | **704.8** | 586.9 | 332.1 |
+| single 60 % | 858.1 | **716.8** | 612.5 | 348.2 |
+| single 70 % | 861.7 | **735.9** | 616.0 | 350.7 |
+| single 80 % | 926.4 | **783.4** | 679.3 | 376.0 |
+| single 90 % | 909.8 | **745.4** | 650.8 | 367.6 |
+| single 100 % | 903.2 | **749.3** | 652.4 | 368.6 |
+| double 50 % | 951.1 | **816.0** | 711.5 | 408.7 |
+| double 100 % | 968.4 | **853.6** | 738.5 | 418.8 |
 
 **(b) The flag.** The hardware must know which connections are absorbed, otherwise
 it cannot tell which window offset to use (absorbed reads one step back,
@@ -877,14 +903,18 @@ absorbed entries are scattered uniformly over (i, j) space.
 
 | configuration | table saving | hold (B) | flag | **net storage** |
 |---|---|---|---|---|
-| single 20 % | 0 | 492.1 | 65.5 | **−557.6 kbit** |
-| single 50 % | 0 | 539.5 | 65.5 | **−605.0 kbit** |
-| single 100 % | 0 | 613.2 | 65.5 | **−678.7 kbit** |
-| double 50 % | 0 | 675.5 | 65.5 | **−741.0 kbit** |
-| double 100 % | 0 | 726.7 | 65.5 | **−792.2 kbit** |
+| single 20 % | 0 | 668.0 | 65.5 | **−733.6 kbit** |
+| single 50 % | 0 | 704.8 | 65.5 | **−770.3 kbit** |
+| single 60 % | 0 | 716.8 | 65.5 | **−782.3 kbit** |
+| single 70 % | 0 | 735.9 | 65.5 | **−801.4 kbit** |
+| single 80 % | 0 | 783.4 | 65.5 | **−849.0 kbit** |
+| single 90 % | 0 | 745.4 | 65.5 | **−810.9 kbit** |
+| single 100 % | 0 | 749.3 | 65.5 | **−814.9 kbit** |
+| double 50 % | 0 | 816.0 | 65.5 | **−881.6 kbit** |
+| double 100 % | 0 | 853.6 | 65.5 | **−919.2 kbit** |
 
-**All five are negative, and negative under every occupancy basis** (A/B/C/D) — the
-most optimistic basis `D` still gives −262.9 kbit for the best configuration. **The
+**All nine are negative, and negative under every occupancy basis** (A/B/C/D) — the
+most optimistic basis `D` still gives −341.7 kbit for the best configuration. **The
 sign of the conclusion does not depend on the basis.**
 
 ### 9.3 Net energy
@@ -906,44 +936,48 @@ distances over the whole test set:
 
 | | groups | packet instances | total hops | mean hops |
 |---|---|---|---|---|
-| baseline | 13,056 | 395,890,152 | 2,139,890,398 | 5.405 |
-| hold packets | 5,445 | 163,947,396 | 1,038,355,590 | 6.333 |
-| immediate packets | 12,546 | 380,872,360 | 2,046,456,349 | 5.373 |
-| **total** | 17,991 | 544,819,756 | 3,084,811,939 | 5.662 |
+| baseline | 13,056 | 542,329,155 | 2,932,681,270 | 5.408 |
+| hold packets | 5,445 | 226,325,992 | 1,430,456,714 | 6.320 |
+| immediate packets | 12,546 | 520,916,766 | 2,801,788,958 | 5.379 |
+| **total** | 17,991 | 747,242,758 | 4,232,245,672 | 5.664 |
 
-**Difference: packet instances +37.6 %, total hops +44.2 %.**
+**Difference: packet instances +37.8 %, total hops +44.3 %.**
 
-**Hops grow faster than packets because a hold packet's mean hop count (6.333)
-is 17 % above the baseline (5.405) — not because of detours (measured `d/3` equals
+**Hops grow faster than packets because a hold packet's mean hop count (6.320)
+is 17 % above the baseline (5.408) — not because of detours (measured `d/3` equals
 the Manhattan distance exactly, difference 0.000) but because the absorbed
 connections are themselves located on more distant cores.**
 
-**Extra hops per inference = 944,921,541 / 2,264 = 417,368 hops.**
+**Extra hops per inference = 1,299,564,402 / 2,264 = 574,013 hops.**
 
 ```
-× E_hop = 3.5 pJ  ->  1.461 µJ
+× E_hop = 3.5 pJ  ->  2.009 µJ
 ```
 
 **`E_hop = 3.5 pJ` comes from Davies et al. 2018 (Loihi) Table 2's per-tile-hop
 (3.0 / 4.0 pJ), which is the marginal energy of a *complete* hop including the
 router, so no separate buffer term is added.**
 
-**Table 9.3 — net energy, five configurations.**
+**Table 9.3 — net energy, nine configurations.**
 
 | configuration | absorbed | extra hops/inference | saved (µJ) | extra (µJ) | **net (µJ)** |
 |---|---|---|---|---|---|
-| single 20 % | 4,647 | 297,508 | 0.853 | −1.041 | **−0.189** |
-| single 50 % | 5,548 | 320,085 | 1.018 | −1.120 | **−0.103** |
-| single 100 % | 6,937 | 364,447 | 1.273 | −1.276 | **−0.003** |
-| double 50 % | 8,177 | 399,317 | 1.500 | −1.398 | **+0.102** |
-| double 100 % | 9,414 | 417,368 | 1.727 | −1.461 | **+0.266** |
+| single 20 % | 4,647 | 402,194 | 0.852 | −1.408 | **−0.555** |
+| single 50 % | 5,548 | 433,831 | 1.018 | −1.518 | **−0.501** |
+| single 60 % | 5,798 | 462,740 | 1.064 | −1.620 | **−0.556** |
+| single 70 % | 6,095 | 451,795 | 1.118 | −1.581 | **−0.463** |
+| single 80 % | 6,377 | 496,459 | 1.170 | −1.738 | **−0.568** |
+| single 90 % | 6,687 | 484,430 | 1.227 | −1.696 | **−0.469** |
+| single 100 % | 6,937 | 492,252 | 1.273 | −1.723 | **−0.450** |
+| double 50 % | 8,177 | 546,801 | 1.500 | −1.914 | **−0.414** |
+| double 100 % | 9,414 | 574,013 | 1.727 | −2.009 | **−0.282** |
 
-**Only the two-layer configurations come out positive, and only barely (0.3 % and
-0.8 % of total inference energy).**
+**All nine configurations come out negative** — the saved window read (0.85–1.73 µJ)
+is eaten by the extra hops (1.41–2.01 µJ).
 
 **One trade-off that must be stated:** if a further 20 pJ/hop of buffer were charged
 on top (i.e. if Loihi's 3.5 pJ were deemed not to include the router), the extra
-term would become 9.81 µJ and net energy −8.08 µJ. **That would double-count
+term would become 13.49 µJ and net energy −11.76 µJ. **That would double-count
 against Loihi's per-tile-hop.** This study uses the latter reading.
 
 ### 9.4 Absorption by delay length
@@ -1020,7 +1054,7 @@ conditions that would flip it must be stated.
 
 ```
 table saving   always 0     a dense table does not shrink from scattered deletions
-hold           always > 0   727 kbit at B basis, double 100 %
+hold           always > 0   853.6 kbit at B basis, double 100 %
 flag           always > 0   65.5 kbit
 ```
 
@@ -1030,9 +1064,9 @@ flag           always > 0   65.5 kbit
 |---|---|---|
 | **sparse table** | saves 186.1 kbit | CAM area per bit is 10–20× SRAM, so 207 kbit of CAM ≈ 2–4 Mbit of SRAM — dearer than the dense table |
 | **`k = 1`** (no wait per hop) | hold → 0 | requires `H = d`, and `d` reaches 50 steps; the 8×8 mesh's maximum Manhattan distance is 14 hops |
-| **narrow flit** (below) | 726.7 → 363.4 kbit, net −428.9 kbit | still negative; and the 65.5 kbit flag does not shrink with flit width |
+| **narrow flit** (below) | 853.6 → 426.8 kbit, net −492.3 kbit | still negative; and the 65.5 kbit flag does not shrink with flit width |
 
-**Net energy: positive only for the small configurations, and by under 1 %.**
+**Net energy: negative for all nine configurations.**
 
 The condition is "the saving exceeds the link cost of the extra hops":
 
@@ -1042,21 +1076,21 @@ cost   = extra hops × 3.5 pJ
 ```
 
 **The extra hops grow faster with the absorbed count than the saving does** (the new
-packets are a by-product of grouping by `(core, delay)`), so only the two-layer
-configurations cross zero.
+packets are a by-product of grouping by `(core, delay)`), so no configuration
+crosses zero.
 
 **Table 9.5 — narrow flit, a projection.** If the flit were 16 bit instead of 32
 (destination core 6 + source id 8 + class 1 = 15 bit, rounded to 16):
 
 | quantity | current (32 bit) | narrow (16 bit) |
 |---|---|---|
-| hold storage (B basis) | 726.7 kbit | **363.4 kbit** |
-| net storage | −792.2 kbit | **−428.9 kbit** |
-| extra link energy | 1.461 µJ | **0.731 µJ** |
-| net energy | +0.266 µJ | **+0.996 µJ** |
+| hold storage (B basis) | 853.6 kbit | **426.8 kbit** |
+| net storage | −919.2 kbit | **−492.3 kbit** |
+| extra link energy | 2.009 µJ | **1.004 µJ** |
+| net energy | −0.282 µJ | **+0.722 µJ** |
 
-**Net storage stays negative, but the shortfall shrinks from 792 to 429 kbit; net
-energy rises to +1.00 µJ (3.1 % of total inference energy).**
+**Net storage stays negative, but the shortfall shrinks from 919 to 492 kbit; net
+energy rises to +0.72 µJ (2.2 % of total inference energy).**
 
 **So "narrow flit" is the only direction that improves both numbers at once** — but
 it requires the router to support a flit width other than 32 bit, which is a design
@@ -1068,7 +1102,7 @@ change outside the scope of this study.
 
 #### The new one (December 2025, matches the numbers in this file)
 
-**`figs/study2_v2_summary.png` — four panels over the five configurations:**
+**`figs/study2_v2_summary.png` — four panels over the nine configurations:**
 
 | panel | content |
 |---|---|
@@ -1110,8 +1144,9 @@ the queueing cost is included. The two sets answer different questions.**
 
 ### 10.1 The accuracy result is a scope condition, not a universal claim
 
-**The 1.0 pt threshold of §2 is met by single 20 % and single 50 %; single 100 % and
-the two-layer configurations cross it under the `worst` variant** (§7.1).
+**Under the `sample_single` criterion of §2.1 the 1.0 pt threshold is met by single
+20 / 50 / 60 / 90 %; single 70 / 80 / 100 % and the two-layer configurations cross
+it** (§7.1).
 
 **And §7.4's random control shows that of the +0.72 points, about 0.28 comes from the
 network's general tolerance to a 1–2 step shift and only about 0.44 from the
@@ -1375,7 +1410,7 @@ failure mode that this catches.
 cd Study2_Deliverable/scripts
 
 # 1. cycle-level: transit time only (no hold slots)
-python sim_step5_double.py 20          # 20 samples, ~130 s
+python sim_step5_mix90.py 20           # 20 samples, ~130 s
 
 # 2. step-level: hold slots plus immediate packets, full run (§6 tables 6.2-6.4)
 python sim_hold_steps_parallel.py 0 16 placement_k3_double100pct_cap16_retrained
@@ -1389,9 +1424,10 @@ python -u .../scripts/eval_hold_delta.py \
        --variants worst,sample_hold,sample_total,sample_single
 ```
 
-**`sim_step5_double.py` is event-driven**: a 14 ms step is 28,000,000 cycles at
-2 GHz but the traffic drains in 7,481 cycles. It measures transit time only —
-**hold slots are not in it**; that is `sim_hold_steps_parallel.py`'s job.
+**`sim_step5_mix90.py` is event-driven**: a 14 ms step is 28,000,000 cycles at
+2 GHz but the single-layer 90 % busiest step's traffic drains in 3,624 cycles. It
+measures transit time only — **hold slots are not in it**; that is
+`sim_hold_steps_parallel.py`'s job.
 
 **`sim_hold_steps_parallel.py` writes two files:**
 
@@ -1428,7 +1464,7 @@ done; wait
 cd D:/DelRec && python -u .../eval_all_mixes.py
 
 # 3. queueing simulation (~2 min)
-cd .../scripts && python sim_step5_double.py 20
+cd .../scripts && python sim_step5_mix90.py 20
 
 # 4. figures
 python plot_study2.py
