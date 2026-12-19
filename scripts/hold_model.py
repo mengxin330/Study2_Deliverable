@@ -46,8 +46,7 @@ WORKSPACE = _HERE.parent
 
 DEFAULTS = dict(
     results_dir=WORKSPACE / "results",
-    spikes=pathlib.Path(r"C:\Users\yangz\Desktop\deepseek工位\Study1_Deliverable_v2"
-                        r"\checkpoints\spikes\spikes_delay_T100.npz"),
+    spikes=WORKSPACE / "checkpoints" / "spikes" / "spikes_delay_T100.npz",
     placement="placement_k3_double100pct_cap16_retrained",
     k=3,
     side=8,

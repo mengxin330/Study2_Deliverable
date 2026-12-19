@@ -38,8 +38,7 @@ from net.topology import Mesh
 
 RES = HERE.parent / "results"
 CKPT = HERE.parent / "checkpoints" / "delay_T100" / "final_delays.npz"
-SPIKES = (HERE.parent.parent / "Study1_Deliverable_v2" /
-          "checkpoints" / "spikes" / "spikes_delay_T100.npz")
+SPIKES = HERE.parent / "checkpoints" / "spikes" / "spikes_delay_T100.npz"
 
 SIDE = 8
 F_MHZ = 2000.0                  # clock frequency for reporting

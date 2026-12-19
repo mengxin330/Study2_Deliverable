@@ -36,8 +36,7 @@ T = 100
 PORT_N, PORT_S, PORT_E, PORT_W, PORT_LOCAL = 0, 1, 2, 3, 4
 
 R = pathlib.Path(r"C:\Users\yangz\Desktop\deepseek工位\Study2_Deliverable\results")
-S = pathlib.Path(r"C:\Users\yangz\Desktop\deepseek工位\Study1_Deliverable_v2"
-                 r"\checkpoints\spikes\spikes_delay_T100.npz")
+S = R.parent / "checkpoints" / "spikes" / "spikes_delay_T100.npz"
 
 z = np.load(R / "placement_k3_double100pct_cap16_retrained.npz")
 ab = z["absorbed"]

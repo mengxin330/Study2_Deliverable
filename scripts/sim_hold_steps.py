@@ -52,8 +52,7 @@ FLIT_BITS = 32
 T = 100
 
 R = pathlib.Path(r"C:\Users\yangz\Desktop\deepseek工位\Study2_Deliverable\results")
-S = pathlib.Path(r"C:\Users\yangz\Desktop\deepseek工位\Study1_Deliverable_v2"
-                 r"\checkpoints\spikes\spikes_delay_T100.npz")
+S = R.parent / "checkpoints" / "spikes" / "spikes_delay_T100.npz"
 
 
 def build_groups(stem, k=K, side=SIDE, include_immediate=True):

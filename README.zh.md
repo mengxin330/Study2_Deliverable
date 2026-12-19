@@ -1118,7 +1118,7 @@ traffic class（1 bit），合计 15 bit。本研究一律按 32 bit 的 flit �
 | DelRec 源码 | `https://github.com/alexmaxad/DelRec.git` @ **`dfce099`** | — |
 | 训练 run | `结果/per_syn_T100_good/`（`best.pth`、`final_delays.npz`、`train_res.csv`、`config.json`） | ~1 MB |
 | SHD 数据集 | `D:\DelRec\Datasets\SHD\`（`shd_train.h5`、`shd_test.h5`） | 1.1 GB |
-| 脉冲序列 | `Study1_Deliverable_v2/checkpoints/spikes/spikes_delay_T100.npz` | 4 MB |
+| 脉冲序列 | `checkpoints/spikes/spikes_delay_T100.npz` | 6.5 MB |
 
 **固定 DelRec 的 commit。** 后续修订会改 `spikingjelly` 的版本固定和
 `delay_layers` 的内部实现；`dfce099` 是这些数字唯一对应的版本。

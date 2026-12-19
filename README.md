@@ -1255,7 +1255,7 @@ derived: the trained checkpoint and SHD itself.
 | DelRec source | `https://github.com/alexmaxad/DelRec.git` @ **`dfce099`** | — |
 | trained run | `结果/per_syn_T100_good/` (`best.pth`, `final_delays.npz`, `train_res.csv`, `config.json`) | ~1 MB |
 | SHD dataset | `D:\DelRec\Datasets\SHD\` (`shd_train.h5`, `shd_test.h5`) | 1.1 GB |
-| spike trains | `Study1_Deliverable_v2/checkpoints/spikes/spikes_delay_T100.npz` | 4 MB |
+| spike trains | `checkpoints/spikes/spikes_delay_T100.npz` | 6.5 MB |
 
 **Pin the DelRec commit.** Later revisions change `spikingjelly` pins and the
 `delay_layers` internals; `dfce099` is the only version these numbers were
