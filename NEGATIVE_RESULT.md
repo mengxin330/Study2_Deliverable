@@ -25,6 +25,11 @@ entries, 14.36 % of the table.
 A negative storage result and an essentially zero energy result close this
 version of the study.
 
+**Correction.** An earlier version of these numbers was computed from a spike
+export produced with the old, unusable T=100 checkpoint. After re-exporting the
+spikes from the healthy checkpoint, the net energy changed from **+0.266 µJ** to
+**−0.282 µJ**; the conclusion is unchanged.
+
 ## Why it came out negative
 
 **1. Deleting scattered entries does not shrink a dense table.** The 393,216-bit

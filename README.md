@@ -1226,8 +1226,8 @@ neuron id (8 bit), and the traffic class (1 bit) — 15 bit in total. This study
 prices everything at the 32-bit flit width.**
 
 **So hold storage and link energy are both overestimated by about 2.1×. §9.5's
-narrow-flit projection gives the corrected magnitudes: net storage moves from −792
-to −429 kbit and net energy from +0.27 to +1.00 µJ.**
+narrow-flit projection gives the corrected magnitudes: net storage moves from
+−919.2 to −492.3 kbit and net energy from −0.282 to +0.722 µJ.**
 
 **Realising that improvement requires the router to support a flit width other than
 32 bit — an independent design change, outside this study's scope.**
